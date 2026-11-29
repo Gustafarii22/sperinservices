@@ -1,7 +1,7 @@
 name: Verify permanent Sperin Certificates release candidate
 on:
   push:
-    branches: [fix/certificates-v197-data-safe-ux, fix/certificates-a4-true-size-print-20261106]
+    branches: [fix/certificates-v197-data-safe-ux, fix/certificates-a4-true-size-print-20261106, fix/certificates-model-form-completeness-20261114]
     paths:
       - '.github/workflows/certificate-apk.yml'
       - 'public/certificates/**'
@@ -19,7 +19,7 @@ on:
       first_version_code:
         description: 'Unused version code (upgrade proof uses this + 1)'
         required: true
-        default: '214'
+        default: '216'
 permissions:
   contents: read
 concurrency:
@@ -69,7 +69,7 @@ jobs:
           gradle -p certificate-android :app:verifyPermanentSigner --no-daemon
       - name: Bundle exact source and build first permanent candidate
         env:
-          FIRST: ${{ inputs.first_version_code || '214' }}
+          FIRST: ${{ inputs.first_version_code || '216' }}
         run: |
           set -euo pipefail
           [[ "$FIRST" =~ ^[0-9]+$ ]] && test "$FIRST" -gt 200
@@ -79,7 +79,7 @@ jobs:
           cp certificate-android/app/build/outputs/apk/permanent/app-permanent.apk certificate-android/dist/first.apk
       - name: Restore retained key again and build a later version
         env:
-          FIRST: ${{ inputs.first_version_code || '214' }}
+          FIRST: ${{ inputs.first_version_code || '216' }}
           JKS: ${{ secrets.SPERIN_PERMANENT_JKS_BASE64 }}
         run: |
           set -euo pipefail
@@ -156,8 +156,8 @@ jobs:
           code="$(sed -nE "s/.*versionCode='([0-9]+)'.*/\\1/p" update.apk.package.txt | head -1)"
           [[ "$code" =~ ^[0-9]+$ ]]
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          if (( code <= 213 )); then
-            echo 'v213 already has a separately verified GitHub release; skip duplicate'
+          if (( code <= 215 )); then
+            echo 'v215 or earlier already has a separately verified GitHub release; skip duplicate'
             echo "publish=no" >> "$GITHUB_OUTPUT"
           else
             echo "publish=yes" >> "$GITHUB_OUTPUT"
