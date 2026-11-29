@@ -2,7 +2,7 @@ import type { Estimate } from "./estimator";
 import type { RateCard } from "./rates";
 
 export function draftReply(
-  lead: { customerName: string | null; jobTitle: string },
+  lead: { customerName: string | null; jobTitle: string; scope?: string },
   est: Estimate,
   r: RateCard,
 ): { subject: string; body: string } {
@@ -10,6 +10,28 @@ export function draftReply(
   const greet = first ? `Hi ${first},` : "Hi,";
   const job = lead.jobTitle || "your electrical job";
   const parts: string[] = [greet, "", `Thanks for your enquiry on HaMuch about ${job.toLowerCase()}.`];
+
+  const request = [lead.jobTitle, lead.scope].filter(Boolean).join(" ");
+  const questions: string[] = [];
+  if (/\b(?:lights?|lighting|pendants?|chandeliers?|downlights?|spotlights?)\b/i.test(request)) {
+    if (/\b(?:flicker(?:s|ing)?|tripping|stopped working|won't turn on)\b/i.test(request)) {
+      questions.push("Does it affect just the one light or others on the same switch? Could you send a photo of the fitting so I can see what’s there?");
+    } else {
+      questions.push("Could you send a photo of the existing light, or the proposed position if it’s a new point, and a photo or link to the fitting you’d like installed?");
+    }
+  }
+  if (/\b(?:cookers?|ovens?|hobs?)\b/i.test(request) && !/\bcooker hood\b/i.test(request)) {
+    questions.push("Could you send a photo showing the make and model of the appliance, or a product link, along with a clear photo of the front of your fuse board showing the breaker labels? Please leave all covers in place.");
+    if (!/\b(?:cooker switch|isolator)\b/i.test(request)) questions.push("Is there already a cooker switch near the appliance position?");
+  }
+  if (/\bextractor fans?\b|\bcooker hoods?\b/i.test(request)) {
+    questions.push("Could you send a photo of where the extractor will go and the model you’ve chosen? Is there an existing duct to outside?");
+  }
+  if (questions.length) {
+    if (["sockets", "doorbell", "consumer_unit", "eicr", "ev_socket"].includes(est.category)) questions.push(...est.questions);
+    parts.push("", ...questions, "", "Once I’ve seen those details I can confirm the next step and price.", "", "Kind regards,", r.ownerSignature);
+    return { subject: `Re: ${job} – Sperin Services`, body: parts.join("\n") };
+  }
 
   if (est.kind === "fixed") {
     parts.push("", `I can do this for ${est.summary.replace(" fixed price", "")} (fixed price, ${r.vatRegistered ? "plus VAT" : "no VAT"}).`);
