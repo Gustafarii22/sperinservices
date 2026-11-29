@@ -125,7 +125,7 @@ jobs:
   # certificate E2E suite, retained signer, install/upgrade/reopen and PDF Open.
   publish_verified_apk:
     needs: candidate
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/fix/certificates-model-form-completeness-20261114' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/fix/certificates-v197-data-safe-ux' }}
     environment: certificates-production
     runs-on: ubuntu-latest
     timeout-minutes: 10
