@@ -1368,7 +1368,7 @@ for (const type of certificateTypeOrder) {
     // Choosing an emergency certificate must require an explicit subtype before
     // the draft is created. No extra regulatory form fields are introduced.
     await page.waitForSelector('[aria-label="Choose emergency lighting certificate type"]');
-    assert.equal(await page.locator('[data-action="new-emergency"]').count(), 4, "Emergency certificate type options missing");
+    assert((await page.locator('[data-action="new-emergency"]').count()) === 4, "Emergency certificate type options missing");
     await page.locator('[data-action="new-emergency"][data-emergency-type="Small installation certificate"]').click();
   }
   await page.waitForSelector(".form-head");
