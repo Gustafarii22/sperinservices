@@ -1755,8 +1755,12 @@
     }
   }
 
-  function newCertificate(type) {
+  function newCertificate(type, emergencySubtype='') {
     const cert = makeCertificate(type);
+    // The subtype is an existing BS 5266-1 certificate field, not a new PDF field.
+    // Require a deliberate choice before creating a new emergency-lighting draft.
+    if(type==='emergency' && OPTIONS.emergencyType.includes(emergencySubtype))
+      cert.fields.certificateType=emergencySubtype;
     state.certificates.unshift(cert);
     view = { page: 'form', currentId: cert.id, circuitIndex: null, circuitStep: 'details' };
     resetEditHistory(cert.id);
@@ -1803,7 +1807,7 @@
     document.body.dataset.page=view.page;
     document.body.dataset.entryMode=(view.page==='form'&&editMode==='certificate')?'certificate':'quick';
     try {
-      root.innerHTML = `<div class="shell">${view.page==='form'&&editMode==='certificate'?'':topbar()}${view.page === 'home' ? homeView() : view.page === 'new' ? newCertificateListView() : view.page === 'library' ? certificateLibraryView() : formView()}${view.page==='form'&&editMode!=='certificate'?editorDock():''}</div>`;
+      root.innerHTML = `<div class="shell">${view.page==='form'&&editMode==='certificate'?'':topbar()}${view.page === 'home' ? homeView() : view.page === 'new' ? newCertificateListView() : view.page === 'emergency-types' ? emergencyTypeListView() : view.page === 'library' ? certificateLibraryView() : formView()}${view.page==='form'&&editMode!=='certificate'?editorDock():''}</div>`;
       requestAnimationFrame(()=>{ try { decorateVoiceUI(); } catch(err) { console.error('Voice UI decoration failed',err); } if(editMode==='certificate'&&view.page==='form')window.SperinCertificateView?.attachGestures?.(); });
     } catch(err) {
       console.error('Certificate render failed',err);
@@ -1870,7 +1874,19 @@
   function newCertificateListView(){
     return '<main class="simple-list-page"><header><button class="btn back" data-action="home">← Home</button><h2>New Certificate</h2></header>'+
       '<div class="new-certificate-tools"><button class="btn" data-action="import-ai">Import existing PDF</button></div><div class="cert-launch-list">'+Object.entries(SCHEMAS).map(([type,s])=>
-      '<button class="cert-launch" data-action="new" data-type="'+esc(type)+'"><span class="cert-launch-icon">'+esc(s.code)+'</span><span><strong>'+esc(s.name)+'</strong><small>'+esc(s.standard||'')+'</small></span><span class="cert-launch-arrow">›</span></button>').join('')+'</div></main>';
+      '<button class="cert-launch" data-action="'+(type==='emergency'?'pick-emergency':'new')+'" data-type="'+esc(type)+'"><span class="cert-launch-icon">'+esc(s.code)+'</span><span><strong>'+esc(s.name)+'</strong><small>'+esc(type==='emergency'?'Choose small installation, completion, verification or periodic inspection':(s.standard||''))+'</small></span><span class="cert-launch-arrow">›</span></button>').join('')+'</div></main>';
+  }
+  function emergencyTypeListView(){
+    const descriptions={
+      'Small installation certificate':'Small new installation of up to 25 self-contained emergency luminaires · for the three-light school job',
+      'Completion certificate':'New or altered emergency-lighting system requiring full completion certification',
+      'Verification of existing installation':'Verification of an existing emergency-lighting installation',
+      'Periodic inspection & test':'Routine inspection or duration testing of an existing installation'
+    };
+    const choices=['Small installation certificate','Completion certificate','Verification of existing installation','Periodic inspection & test'];
+    return '<main class="simple-list-page" aria-label="Choose emergency lighting certificate type"><header><button class="btn back" data-action="open-new">← Certificates</button><h2>Emergency Lighting Certificate</h2></header>'+
+      '<p class="meta">Choose the certificate type before you create a draft. The choice will also appear in the existing Certificate type field.</p>'+
+      '<div class="cert-launch-list">'+choices.map((kind,i)=>'<button class="cert-launch" data-action="new-emergency" data-emergency-type="'+esc(kind)+'"><span class="cert-launch-icon">'+(i+1)+'</span><span><strong>'+esc(kind)+'</strong><small>'+esc(descriptions[kind])+'</small></span><span class="cert-launch-arrow">›</span></button>').join('')+'</div></main>';
   }
   function certificateLibraryView(){
     const sortable=state.certificates.filter(c=>{
@@ -4045,6 +4061,8 @@
     else if(action==='cv-next-empty'){window.SperinCertificateView?.nextEmpty();}
     else if(action==='cv-circuit-list'&&cert){editMode='quick';view.circuitIndex=null;openBoardAccordion(button.dataset.boardRef);render();goCircuits();}
     else if(action==='open-new'){screen('new');}
+    else if(action==='pick-emergency'){screen('emergency-types');}
+    else if(action==='new-emergency'){newCertificate('emergency',button.dataset.emergencyType);}
     else if(action==='open-library'){screen('library');}
     else if(action==='open-tools') window.SperinSpeedSuite?.more?.();
     else if(action==='certificate-review') openCertificateReview(false);
