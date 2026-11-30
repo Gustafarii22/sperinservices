@@ -1364,7 +1364,27 @@ await page.setViewportSize({ width: 390, height: 844 });
 for (const type of certificateTypeOrder) {
   await page.locator('#speed-nav [data-speed="new"]').click();
   await page.locator('.cert-launch[data-type="' + type + '"]').click();
+  if (type === "emergency") {
+    // Choosing an emergency certificate must require an explicit subtype before
+    // the draft is created. No extra regulatory form fields are introduced.
+    await page.waitForSelector('[aria-label="Choose emergency lighting certificate type"]');
+    assert.equal(await page.locator('[data-action="new-emergency"]').count(), 4, "Emergency certificate type options missing");
+    await page.locator('[data-action="new-emergency"][data-emergency-type="Small installation certificate"]').click();
+  }
   await page.waitForSelector(".form-head");
+  if (type === "emergency") {
+    assert(
+      (await page.locator(".form-title").innerText()).includes("Small installation certificate"),
+      "Emergency subtype is not visible in the certificate heading",
+    );
+    assert(
+      await page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem("sperin-certificates-data-v1") || "{}");
+        return saved.certificates.some((item) => item.type === "emergency" && item.fields?.certificateType === "Small installation certificate");
+      }),
+      "Emergency subtype is not saved with the new certificate",
+    );
+  }
   assert((await page.locator(".app-error").count()) === 0, type + " form hit render error");
   assert(
     (await page.locator('button[data-action="voice-one"]').count()) > 0,
