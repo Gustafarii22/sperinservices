@@ -715,12 +715,12 @@
         rowBindings.push([]);
       }
       doc.autoTable({
-        startY:y,head:[[{content:titles[letter],colSpan:4,styles:{fontStyle:'bold',fillColor:PALE,textColor:INK,fontSize:7.2}}]],
+        startY:y,head:[[{content:titles[letter],colSpan:4,styles:{fontStyle:'bold',fillColor:PALE,textColor:INK,fontSize:9}}]],
         body,margin:{left:x,right:10,top:27,bottom:14},tableWidth:w,
         // Let sections use the available A4 space instead of forcing entire
         // sections to a new sheet and leaving a large blank area.
         theme:'grid',rowPageBreak:'avoid',pageBreak:'auto',
-        styles:{fontSize:7.1,cellPadding:.82,minCellHeight:5.9,lineColor:LINE,lineWidth:.12,textColor:INK,valign:'middle',overflow:'linebreak'},
+        styles:{fontSize:8.2,cellPadding:1.3,minCellHeight:7.4,lineColor:LINE,lineWidth:.12,textColor:INK,valign:'middle',overflow:'linebreak'},
         headStyles:{fillColor:PALE,textColor:INK,lineColor:LINE,lineWidth:.12},
         columnStyles:{0:{cellWidth:61},1:{cellWidth:78},2:{cellWidth:60},3:{cellWidth:w-199}},
         editResolve:(r,c)=>{
@@ -733,16 +733,15 @@
       });
       y=doc.lastAutoTable.finalY+2.2;
     };
-    // Report layout contract: A-I on pages 1-2, J alone on page 3,
-    // K alone on page 4; the inspection/circuit schedules follow afterward.
-    ['A','B','C','D','E','F','G','H','I'].forEach(writeSection);
-    if(doc.getNumberOfPages()>2)throw new Error('EICR A-I exceed pages 1-2; cannot silently displace Section J');
-    // Fill out the two-page declaration without adding unrelated sections.
-    while(doc.getNumberOfPages()<2)fresh();
-    fresh();  // page 3, Section J only.
+    // Start each related set on a fresh sheet and allow long entries to flow.
+    ['A','B','C','D'].forEach(writeSection);
+    fresh();
+    ['E','F','G','H'].forEach(writeSection);
+    fresh();
+    writeSection('I');
+    fresh();
     writeSection('J');
-    if(doc.getNumberOfPages()!==3)throw new Error('Section J exceeds its dedicated A4 page');
-    fresh();  // page 4, Section K only.
+    fresh();
     y=Math.max(y,32);
     const observations=safeRows(cert.tables?.observations)
       .map((row,index)=>({row,index}))
@@ -761,7 +760,10 @@
       {title:'C1 AND C2 OBSERVATIONS',codes:['C1','C2'],note:'C1: Danger present - immediate remedial action necessary. C2: Potentially dangerous - urgent remedial action necessary. These affect the overall assessment.'},
       {title:'C3 AND FI OBSERVATIONS',codes:['C3','FI'],note:'C3: Improvement recommended. FI: Further investigation advised. These are advisory and do not affect the overall assessment.'}
     ]){
-      if(y>164){fresh();y=Math.max(y,32);}
+      if(group.codes.includes('C3')){
+        fresh();
+        y=write(doc,'SECTION K: OBSERVATIONS (continued)',x,32,w,{size:10,bold:true})+6;
+      }
       const selected=observations.filter(({row})=>group.codes.includes(String(row.code||'').trim()) || (group.codes.includes('FI')&&!['C1','C2','C3','FI'].includes(String(row.code||'').trim())));
       // Keep enough ruled space for handwriting on a blank report. Empty rows
       // must never be assigned fabricated observation numbers or outcomes.
@@ -770,7 +772,7 @@
         pdfText([String(row.observation||'').trim(),row.location?'Location: '+row.location:'',row.scheduleRef?'Schedule ref: '+row.scheduleRef:''].filter(Boolean).join(' | ')),
         pdfText(String(row.code||'').trim())
       ]);
-      while(observationRows.length<3)observationRows.push(['','','']);
+      while(observationRows.length<6)observationRows.push(['','','']);
       doc.autoTable({
         startY:y,
         head:[[{content:group.title,colSpan:3,styles:{fontStyle:'bold',fillColor:PALE}}],
@@ -798,7 +800,7 @@
     }
     // These notes belong to Section K on page 4, NOT the inspection
     // schedule that starts on page 5. Reserve space above the print footer.
-    doc.setPage(4);
+
     const legendY=182;
     const outcomeLegend='Outcomes: Acceptable condition = Tick; Unacceptable = C1 or C2; Improvement = C3; Further investigation = FI; Not verified = N/V; Limitation = LIM; Not applicable = N/A.';
     write(doc,outcomeLegend,x,legendY,w,{size:7.4,maxLines:2,lineHeight:4.4});
