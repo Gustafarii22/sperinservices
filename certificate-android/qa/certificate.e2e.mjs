@@ -1428,6 +1428,7 @@ for (const type of certificateTypeOrder) {
     await zdbInput.dispatchEvent("change");
     await continuityInput.fill("None");
     await continuityInput.dispatchEvent("change");
+    await page.waitForTimeout(450); // Autosave is debounced by 300 ms.
     const typedCertificate=await page.evaluate(()=>{
       const state=JSON.parse(localStorage.getItem("sperin-certificates-data-v1")||"{}");
       return state.certificates?.find(c=>c.type==="minor")?.fields||{};
