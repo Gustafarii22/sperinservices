@@ -173,7 +173,25 @@
   function labelValue(doc,label,value,x,y,w,opts={}){
     const labelW=opts.labelW||Math.min(w*.42,48);
     if(doc.__editRegions&&opts.edit)doc.__editRegions.push({...opts.edit,page:doc.internal.getCurrentPageInfo().pageNumber,x:x+labelW,y:y-3,width:w-labelW,height:5});
-    write(doc,label,x,y,w,{size:opts.size||6.4,bold:opts.boldLabel!==false,maxLines:opts.maxLabelLines||2});
+    // On dense model-form rows, labels must not intrude into the saved answer.
+    // Keep existing behaviour for other certificate layouts unless explicitly requested.
+    if(opts.confineLabel){
+      const fontSize=opts.size||6.4;
+      doc.setFont('helvetica',opts.boldLabel===false?'normal':'bold');
+      doc.setFontSize(fontSize);
+      const full=pdfText(label);
+      const available=Math.max(5,labelW-1);
+      let displayLabel=full;
+      if(doc.getTextWidth(full)>available){
+        let sz=fontSize;
+        while(sz>5.1 && doc.getTextWidth(full)>available){sz-=.2;doc.setFontSize(sz);}
+        if(doc.getTextWidth(full)>available){
+          while(displayLabel.length>3 && doc.getTextWidth(displayLabel+'…')>available)displayLabel=displayLabel.slice(0,-1);
+          displayLabel=displayLabel.trimEnd()+'…';
+        }
+        write(doc,displayLabel,x,y,available,{size:sz,bold:opts.boldLabel!==false,maxLines:1});
+      }else write(doc,displayLabel,x,y,available,{size:fontSize,bold:opts.boldLabel!==false,maxLines:1});
+    }else write(doc,label,x,y,w,{size:opts.size||6.4,bold:opts.boldLabel!==false,maxLines:opts.maxLabelLines||2});
     if(opts.checkboxChoices){
       let cx=x+labelW;
       opts.checkboxChoices.forEach(c=>{
@@ -518,13 +536,13 @@
     labelValue(doc,'Departures - BS 7671 amended '+(worksheet?'........':(f.standardAmendedTo?fmtDate(f.standardAmendedTo):'........'))+' (date)',display(f.departures,worksheet),x+2,top+25,w-4,{labelW:87,maxLines:2});
     labelValue(doc,'Permitted exceptions / risk assessment',display(f.permittedExceptions,worksheet),x+2,top+31,145,{labelW:46,maxLines:2});
     checkbox(doc,x+w-42,top+31,yes(f.riskAssessmentAttached,'Yes')&&!worksheet,'Risk assessment attached',{fontSize:5.8,labelWidth:37});
-    labelValue(doc,'Comments / defects observed in existing installation',display(f.existingDefects,worksheet),x+2,top+37,w-4,{labelW:55,maxLines:1});
+    labelValue(doc,'Comments / defects observed in existing installation',display(f.existingDefects,worksheet),x+2,top+37,w-4,{labelW:87,maxLines:1,confineLabel:true});
     y+=49;
 
     top=box(doc,x,y,w,39,'SECTION B: PRESENCE AND ADEQUACY OF INSTALLATION EARTHING AND BONDING ARRANGEMENTS');
     labelValue(doc,'System earthing arrangement',display(f.earthingArrangement,worksheet),x+2,top+6,w-4,{labelW:36});
-    labelValue(doc,'Earth fault loop impedance at distribution board Zdb (Ω)',display(f.zdb,worksheet),x+2,top+13,w-4,{labelW:62});
-    labelValue(doc,'Adequate earthing conductor present',display(f.earthingConductorAdequate,worksheet),x+2,top+20,w-4,{labelW:54});
+    labelValue(doc,'Earth fault loop impedance at distribution board Zdb (Ω)',display(f.zdb,worksheet),x+2,top+13,w-4,{labelW:92,confineLabel:true});
+    labelValue(doc,'Adequate earthing conductor present',display(f.earthingConductorAdequate,worksheet),x+2,top+20,w-4,{labelW:60,confineLabel:true});
     write(doc,'Main bonding to:',x+2,top+27,33,{size:5.9,bold:true});
     const legacyBonding=String(f.bondingPresent||'').toLowerCase();
     const bondItems=[['Water','bondingWater',38],['Gas','bondingGas',69],['Oil','bondingOil',94],['Steel','bondingSteel',118],['Other','bondingOther',150]];
