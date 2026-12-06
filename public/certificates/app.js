@@ -2334,6 +2334,8 @@
     if(typeof json==='string' && !/^\s*\{/.test(json)) throw new Error('Select a Sperin Certificates .json backup exported from the old app. The encrypted signing-key .bin file is not a certificate backup.');
     const data=typeof json==='string'?JSON.parse(json):json;
     if(!isRecord(data) || !Array.isArray(data.certificates)) throw new Error('Not a Sperin Certificates certificate backup (.json).');
+    // Never allow a blank or corrupted backup to replace existing certificates.
+    if(!data.certificates.length) throw new Error('This backup contains zero certificates. Nothing was changed. Select your earlier backup instead.');
     if(data.backupSchema!==undefined && data.backupSchema!==2) throw new Error('Unsupported backup schema; keep this file and update the app');
     const ids=data.certificates.map(c=>c?.id).filter(Boolean);
     if(new Set(ids).size!==ids.length) throw new Error('Duplicate certificate IDs in backup');
@@ -2427,10 +2429,10 @@
       },
       restore:{
         firstTitle:'Restore a backup made by this app?',
-        firstText:'This searches backups saved by this installation. To move certificates from an old app, choose Import certificate JSON instead. Your current data is saved to recovery first.',
-        secondTitle:'Confirm restore',
-        secondText:'Restore this installation’s backup, or choose your exported JSON file if no local backup exists.',
-        finalLabel:'Restore now'
+        firstText:'Choose the original Sperin Certificates .json backup from your phone. This never uninstalls the app or clears your saved data.',
+        secondTitle:'Choose your saved certificate backup',
+        secondText:'Select the .json file you backed up before updating. You can separately try the automatic on-device backup using the button below.',
+        finalLabel:'Choose JSON backup'
       },
       import:{
         firstTitle:'Import a Sperin Certificates .json backup?',
@@ -2453,7 +2455,9 @@
     pendingRecoveryAction={kind,stage};
     document.querySelector('.recovery-confirm-backdrop')?.remove();
     const danger=kind==='restore' && stage===2 ? ' danger' : '';
-    const html=`<div class="modal-backdrop recovery-confirm-backdrop" data-action="recovery-confirm-cancel"><div class="card modal recovery-confirm-modal" data-modal><div class="eyebrow">BACKUP & RECOVERY</div><h2>${esc(copy.title)}</h2><p>${esc(copy.text)}</p><div class="recovery-confirm-actions"><button class="btn" data-action="recovery-confirm-cancel">Cancel</button><button class="btn primary${danger}" data-action="${stage===1?'recovery-confirm-next':'recovery-confirm-do'}">${esc(copy.label)}</button></div></div></div>`;
+    const autoOption=kind==='restore'&&stage===2
+      ? '<button class="btn" data-action="recovery-restore-auto">Try automatic on-device backup</button>' : '';
+    const html=`<div class="modal-backdrop recovery-confirm-backdrop" data-action="recovery-confirm-cancel"><div class="card modal recovery-confirm-modal" data-modal><div class="eyebrow">BACKUP & RECOVERY</div><h2>${esc(copy.title)}</h2><p>${esc(copy.text)}</p><div class="recovery-confirm-actions"><button class="btn" data-action="recovery-confirm-cancel">Cancel</button>${autoOption}<button class="btn primary${danger}" data-action="${stage===1?'recovery-confirm-next':'recovery-confirm-do'}">${esc(copy.label)}</button></div></div></div>`;
     document.body.insertAdjacentHTML('beforeend',html);
   }
 
@@ -2512,7 +2516,7 @@
     document.querySelector('.recovery-confirm-backdrop')?.remove();
     if(!pending)return;
     if(pending.kind==='backup') performBackup();
-    else if(pending.kind==='restore') performRestore();
+    else if(pending.kind==='restore') performImportBackupFile();
     else if(pending.kind==='import') performImportBackupFile();
   }
 
@@ -4300,6 +4304,11 @@
       if(pendingRecoveryAction) showRecoveryConfirmation(pendingRecoveryAction.kind,2);
     }
     else if (action === 'recovery-confirm-do') completeRecoveryConfirmation();
+    else if (action === 'recovery-restore-auto') {
+      pendingRecoveryAction=null;
+      document.querySelector('.recovery-confirm-backdrop')?.remove();
+      performRestore();
+    }
     else if (action === 'recovery-confirm-cancel') {
       pendingRecoveryAction=null;
       document.querySelector('.recovery-confirm-backdrop')?.remove();
