@@ -1417,6 +1417,23 @@ for (const type of certificateTypeOrder) {
   }
 
   if (type === "minor") {
+    // The field must accept text as well as numbers on mobile keyboards.
+    // Do not use a numeric-only input pattern for a limitation or N/A entry.
+    const zdbInput=page.locator('[data-field="zdb"]');
+    const continuityInput=page.locator('[data-field="r1r2"]');
+    assert((await zdbInput.getAttribute("inputmode")) === "text", "Zdb field still forces numeric keyboard");
+    assert((await continuityInput.getAttribute("inputmode")) === "text", "Test result field still forces numeric keyboard");
+    assert((await zdbInput.getAttribute("pattern")) === null, "Zdb field forbids text with numeric pattern");
+    await zdbInput.fill("N/A");
+    await zdbInput.dispatchEvent("change");
+    await continuityInput.fill("None");
+    await continuityInput.dispatchEvent("change");
+    const typedCertificate=await page.evaluate(()=>{
+      const state=JSON.parse(localStorage.getItem("sperin-certificates-data-v1")||"{}");
+      return state.certificates?.find(c=>c.type==="minor")?.fields||{};
+    });
+    assert(typedCertificate.zdb==="N/A" && typedCertificate.r1r2==="None", "Text exceptions were not retained on autosave");
+    console.log("MINOR_TEXT_INPUT_NA_NONE_PASS");
     assert(
       (await page
         .locator(".combo-field")
