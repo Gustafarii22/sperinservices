@@ -186,8 +186,8 @@
         let sz=fontSize;
         while(sz>5.1 && doc.getTextWidth(full)>available){sz-=.2;doc.setFontSize(sz);}
         if(doc.getTextWidth(full)>available){
-          while(displayLabel.length>3 && doc.getTextWidth(displayLabel+'…')>available)displayLabel=displayLabel.slice(0,-1);
-          displayLabel=displayLabel.trimEnd()+'…';
+          while(displayLabel.length>3 && doc.getTextWidth(displayLabel+'...')>available)displayLabel=displayLabel.slice(0,-1);
+          displayLabel=displayLabel.trimEnd()+'...';
         }
         write(doc,displayLabel,x,y,available,{size:sz,bold:opts.boldLabel!==false,maxLines:1});
       }else write(doc,displayLabel,x,y,available,{size:fontSize,bold:opts.boldLabel!==false,maxLines:1});
