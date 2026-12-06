@@ -2335,7 +2335,7 @@
     const data=typeof json==='string'?JSON.parse(json):json;
     if(!isRecord(data) || !Array.isArray(data.certificates)) throw new Error('Not a Sperin Certificates certificate backup (.json).');
     // Never allow a blank or corrupted backup to replace existing certificates.
-    if(!data.certificates.length) throw new Error('This backup contains zero certificates. Nothing was changed. Select your earlier backup instead.');
+
     if(data.backupSchema!==undefined && data.backupSchema!==2) throw new Error('Unsupported backup schema; keep this file and update the app');
     const ids=data.certificates.map(c=>c?.id).filter(Boolean);
     if(new Set(ids).size!==ids.length) throw new Error('Duplicate certificate IDs in backup');
@@ -2364,6 +2364,10 @@
 
   async function applyBackupJson(json,preserveCurrent=true) {
     const prepared=prepareBackupData(json);
+    // A user-selected empty backup must never erase device records. Undo is
+    // permitted to restore a genuinely empty pre-import state.
+    if(preserveCurrent && !prepared.certificates.length)
+      throw new Error('This backup contains zero certificates. Nothing was changed. Select an earlier backup.');
     // Keep a complete rollback copy before touching either storage system.
     if(preserveCurrent) localStorage.setItem(PRE_RESTORE_KEY,await portableBackupPayload());
     // Photo imports use fresh IDs on collisions, preserving the rollback's bytes.
