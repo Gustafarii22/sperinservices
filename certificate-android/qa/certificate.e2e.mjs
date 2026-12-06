@@ -1245,13 +1245,15 @@ assert(
 );
 await page.locator('[data-action="recovery-confirm-next"]').click();
 assert(
-  (await page.locator(".recovery-confirm-modal h2").textContent()) === "Confirm restore",
+  (await page.locator(".recovery-confirm-modal h2").textContent()) === "Choose your saved certificate backup",
   "Restore second confirmation missing",
 );
 assert(
-  (await page.getByRole("button", { name: "Restore now", exact: true }).count()) === 1,
+  (await page.getByRole("button", { name: "Choose JSON backup", exact: true }).count()) === 1,
   "Restore now button missing",
 );
+assert((await page.locator('[data-action="recovery-restore-auto"]').count())===1,
+  "Automatic on-device backup recovery option missing");
 await page.locator('[data-action="recovery-confirm-cancel"]').last().click();
 assert(
   (await page.locator(".recovery-confirm-modal").count()) === 0,
@@ -1261,6 +1263,23 @@ console.log("RESTORE_DOUBLE_CONFIRM_PASS");
 
 await page.locator(".brand-home").click();
 await page.waitForSelector(".minimal-home");
+
+// Real Restore action must open the file chooser, not silently return to the screen.
+await page.locator('#speed-nav [data-speed="more"]').click();
+await page.locator('[data-tool="restore"]').click();
+await page.locator('[data-action="recovery-confirm-next"]').click();
+const restoreChooserPromise=page.waitForEvent("filechooser");
+await page.locator('[data-action="recovery-confirm-do"]').click();
+const restoreChooser=await restoreChooserPromise;
+await restoreChooser.setFiles({
+  name:"sperin-certificates-backup-empty.json",
+  mimeType:"application/json",
+  buffer:Buffer.from(JSON.stringify({certificates:[],backupSchema:2,jobs:[]}))
+});
+await page.waitForTimeout(150);
+assert((await page.locator(".minimal-home").count())===1,
+  "Restore file chooser failed to return without losing app");
+console.log("RESTORE_FILE_CHOOSER_PASS");
 
 // Import a valid exact backup, then Undo recovery back to the complete current device state.
 const beforeImportRaw = await page.evaluate(
