@@ -6,6 +6,7 @@ on:
       - '.github/workflows/certificate-apk.yml'
       - 'public/certificates/**'
       - 'certificate-android/qa/certificate.e2e.mjs'
+      - 'certificate-android/qa/workflow.e2e.mjs'
       - 'certificate-android/qa/inspect-apk.py'
       - 'certificate-android/qa/permanent-upgrade.sh'
       - 'certificate-android/app/src/main/**'
