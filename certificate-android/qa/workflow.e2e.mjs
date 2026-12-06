@@ -199,14 +199,13 @@ assert.equal(await combo.locator(".combo-option:visible").count(), 14);
 await combo.locator('[data-value="32"]').click();
 await input("maxZs").fill("9.99");
 await click('[data-action="circuit-next"]');
-for (const col of ["zs", "r1r2", "r1", "rn", "r2", "irLL", "irLE", "rcdTime"])
-  assert(
-    ["numeric", "decimal"].includes(
-      await page
-        .locator(`[data-circuit-input="tests"][data-col="${col}"]`)
-        .getAttribute("inputmode"),
-    ),
-  );
+for (const col of ["zs", "r1r2", "r1", "rn", "r2", "irLL", "irLE", "rcdTime"]) {
+  const testInput=page.locator(`[data-circuit-input="tests"][data-col="${col}"]`);
+  assert.equal(await testInput.getAttribute("inputmode"), "text", col+" must allow N/A and None");
+  assert.equal(await testInput.getAttribute("pattern"), null, col+" cannot be restricted to digits");
+}
+await page.locator('[data-circuit-input="tests"][data-col="rcdTime"]').fill("N/A");
+assert.equal(await page.locator('[data-circuit-input="tests"][data-col="rcdTime"]').inputValue(), "N/A");
 await click('[data-action="circuit-prev"]');
 assert.equal(await input("maxZs").inputValue(), "9.99");
 await input("ocpdBs").fill("Other");
