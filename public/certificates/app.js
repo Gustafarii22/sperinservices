@@ -113,8 +113,12 @@
   const INTEGER_INPUT_KEYS = new Set(['circuitNo','points','irVoltage']);
 
   function inputModeAttrs(key){
-    if(INTEGER_INPUT_KEYS.has(key)) return ' inputmode="numeric" pattern="[0-9]*"';
-    if(NUMERIC_INPUT_KEYS.has(key)) return ' inputmode="decimal"';
+    // Permit N/A, None, LIM and other documented test limitations in fields
+    // whose normal value is numeric.  A decimal-only phone keyboard hides
+    // letters even though these inputs are already stored as plain strings.
+    // Do not use type=number or a numeric-only pattern here.
+    if(INTEGER_INPUT_KEYS.has(key) || NUMERIC_INPUT_KEYS.has(key))
+      return ' inputmode="text" autocomplete="off"';
     return '';
   }
 
