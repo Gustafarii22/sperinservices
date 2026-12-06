@@ -23,9 +23,9 @@
    }else if(field.type==='textarea'||text.includes('\n')||label.length>70){
      control='<textarea id="'+E(id)+'"'+attr+' rows="1" placeholder="Tap to complete">'+E(text)+'</textarea>';
    }else{
-     control='<input id="'+E(id)+'"'+attr+' value="'+E(text)+'" type="'+(field.type==='date'?'date':'text')+'" inputmode="'+(numeric?'decimal':'text')+'" autocomplete="off" placeholder="Tap to complete">';
+     control='<input id="'+E(id)+'"'+attr+' value="'+E(text)+'" type="'+(field.type==='date'?'date':'text')+'" inputmode="text" autocomplete="off" placeholder="Tap to complete">';
    }
-   return '<label class="cv-field'+(field.span==='full'?' cv-wide':'')+'"><span title="'+E(label)+'">'+E(label)+'</span>'+control+(numeric&&field.type!=='select'&&!Array.isArray(field.options)?'<button class="cv-keyboard-toggle" type="button" data-action="cv-keyboard" aria-label="Toggle numeric and text keyboard">ABC</button>':'')+(['refMethod','referenceMethod'].includes(key)?'<small>'+E(METHOD[text]||'Check Appendix 4 / Table 4A2')+'</small>':'')+'</label>';
+   return '<label class="cv-field'+(field.span==='full'?' cv-wide':'')+'"><span title="'+E(label)+'">'+E(label)+'</span>'+control+(numeric&&field.type!=='select'&&!Array.isArray(field.options)?'<button class="cv-keyboard-toggle" type="button" data-action="cv-keyboard" aria-label="Toggle numeric and text keyboard">123</button>':'')+(['refMethod','referenceMethod'].includes(key)?'<small>'+E(METHOD[text]||'Check Appendix 4 / Table 4A2')+'</small>':'')+'</label>';
  }
  function sectionPage(title,fields,cert,orientation,label){
    fields=fields.filter(f=>!f.showWhen||String(cert.fields?.[f.showWhen.key]||'')===String(f.showWhen.value));
