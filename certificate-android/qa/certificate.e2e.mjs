@@ -103,7 +103,7 @@ assert(appSource.includes("prepareBackupData"), "Validated backup import staging
 assert(appSource.includes("Backup certificates?"), "First backup confirmation missing");
 assert(appSource.includes("Confirm backup"), "Second backup confirmation missing");
 assert(appSource.includes("Restore a backup made by this app?"), "First restore confirmation missing");
-assert(appSource.includes("Confirm restore"), "Second restore confirmation missing");
+assert(appSource.includes("Choose your saved certificate backup"), "Second restore confirmation missing");
 assert(
   appSource.includes('data-action="restore">Restore</button>'),
   "Top-bar Restore text button missing",
