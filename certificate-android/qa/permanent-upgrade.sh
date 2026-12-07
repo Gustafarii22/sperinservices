@@ -40,6 +40,9 @@ run_test reopened
 if [[ "${SPERIN_VERIFY_BACKUP_ROUND_TRIP:-0}" == 1 ]]; then
   adb shell am force-stop "$pkg"
   run_test recovery
+  # The test has closed its Activity. Let WebView finish asynchronous disk
+  # writes before force-stopping the process, then reopen and verify every field.
+  sleep 10
   adb shell am force-stop "$pkg"
   run_test edited-reopened
   adb shell am force-stop "$pkg"
