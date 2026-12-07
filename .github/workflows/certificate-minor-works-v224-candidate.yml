@@ -2,7 +2,7 @@ name: Verify v224 Minor Works APK against installed v223
 
 on:
   push:
-    branches: [fix/minor-works-a4-layout]
+    branches: [fix/minor-works-a4-layout, fix/certificates-v197-data-safe-ux]
     paths:
       - '.github/workflows/certificate-minor-works-v224-candidate.yml'
       - '.github/workflows/certificate-e2e.yml'
@@ -26,7 +26,7 @@ jobs:
 
   candidate:
     needs: regression
-    if: github.ref == 'refs/heads/fix/minor-works-a4-layout'
+    if: github.ref == 'refs/heads/fix/certificates-v197-data-safe-ux'
     environment: certificates-production
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -47,6 +47,7 @@ jobs:
           gradle-version: '8.10.2'
       - name: Install Android SDK
         run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
       - name: Download the actual released v223 APK and verify the published checksum
         run: |

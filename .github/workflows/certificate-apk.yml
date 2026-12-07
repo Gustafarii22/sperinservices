@@ -1,7 +1,8 @@
 name: Verify permanent Sperin Certificates release candidate
 on:
   push:
-    branches: [fix/certificates-v197-data-safe-ux, fix/certificates-a4-true-size-print-20261106, fix/certificates-model-form-completeness-20261114]
+    # The draft certificate branch now uses the artifact-only Minor Works gate.
+    branches: [fix/certificates-a4-true-size-print-20261106, fix/certificates-model-form-completeness-20261114]
     paths:
       - '.github/workflows/certificate-apk.yml'
       - 'public/certificates/**'
