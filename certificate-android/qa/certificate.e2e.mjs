@@ -102,8 +102,8 @@ assert(appSource.includes('data-action="rapid-entry">Voice'), "Voice action labe
 assert(appSource.includes("prepareBackupData"), "Validated backup import staging missing");
 assert(appSource.includes("Backup certificates?"), "First backup confirmation missing");
 assert(appSource.includes("Confirm backup"), "Second backup confirmation missing");
-assert(appSource.includes("Restore latest backup?"), "First restore confirmation missing");
-assert(appSource.includes("Confirm restore"), "Second restore confirmation missing");
+assert(appSource.includes("Restore a backup made by this app?"), "First restore confirmation missing");
+assert(appSource.includes("Choose your saved certificate backup"), "Second restore confirmation missing");
 assert(
   appSource.includes('data-action="restore">Restore</button>'),
   "Top-bar Restore text button missing",
@@ -401,6 +401,29 @@ await context.addInitScript(() => {
 
 const page = await context.newPage();
 await autoChooseQuickEntry(page);
+
+// Legacy PDF and circuit regression exercises the retained advanced editor
+// handler. Only expose this QA bridge inside Playwright; production users
+// continue seeing the simplified seven-action inline toolbar.
+await page.addInitScript(()=>{
+  const expose=()=>{
+    document.querySelectorAll('.inline-circuit[data-inline-index]').forEach(row=>{
+      if(row.querySelector('[data-action="circuit-open"]'))return;
+      const target=row.querySelector('.inline-circuit-actions');
+      if(!target)return;
+      const b=document.createElement('button');
+      b.type='button';b.className='btn small qa-legacy-edit';
+      b.dataset.action='circuit-open';b.dataset.index=row.dataset.inlineIndex;
+      b.textContent='QA advanced editor';
+      target.append(b);
+    });
+  };
+  document.addEventListener('DOMContentLoaded',()=>{
+    new MutationObserver(expose).observe(document.body,{childList:true,subtree:true});
+    expose();
+  },{once:true});
+});
+
 const errors = [];
 const dialogs = [];
 page.on("pageerror", (err) => errors.push(String(err)));
@@ -490,18 +513,11 @@ assert(
 );
 assert((await page.locator(".app-error").count()) === 0, "Legacy certificate hit render error");
 
-// Compact field actions must stay obvious without icon-only controls.
-assert(
-  (await page.getByRole("button", { name: "Voice", exact: true }).count()) === 1,
-  "Voice button missing",
-);
-assert(
-  (await page.getByRole("button", { name: "Site sheet", exact: true }).count()) === 1,
-  "Site sheet button missing",
-);
-const explainer = await page.locator(".entry-tools-explainer").textContent();
-assert(explainer.includes("adds to long answers"), "Voice append explanation missing");
-assert(explainer.includes("matches the issued PDF"), "Site-sheet explanation missing");
+// Occasional tools remain available through the actual production menu.
+await page.locator('.form-head .entry-tools summary').click();
+assert(await page.locator('[data-action="rapid-entry"]').isVisible(), 'Voice entry missing');
+assert(await page.locator('[data-action="rapid-sheet"]').isVisible(), 'Site sheet missing');
+await page.locator('.form-head .entry-tools summary').click();
 
 // One-tap field helpers: same-client, bonding and signatory mode.
 await page.locator('[data-field="clientAddress"]').fill("1 Copy Road\nBirmingham");
@@ -558,8 +574,8 @@ assert(
   "IET EIC inspection categories incomplete",
 );
 assert(
-  (await inspection.locator('[data-action="inspection-outcome"]').count()) >= 42,
-  "Direct tick/cross/N/A inspection buttons missing",
+  (await inspection.locator('[data-action="inspection-outcome"]').count()) >= 28,
+  "IET A4 direct tick/N/A inspection buttons missing",
 );
 await inspection.locator('[data-action="inspection-bulk"][data-value="✓"]').click();
 const inspectionStored = await page.evaluate(() =>
@@ -578,14 +594,14 @@ assert(
   "Apply-all N/A control did not update the inspection schedule",
 );
 await inspection
-  .locator('[data-action="inspection-outcome"][data-row="0"][data-value="✕"]')
+  .locator('[data-action="inspection-outcome"][data-row="0"][data-value="✓"]')
   .click();
 inspectionStored2 = await page.evaluate(() =>
   JSON.parse(localStorage.getItem("sperin-certificates-data-v1") || "{}"),
 );
 assert(
-  inspectionStored2.certificates?.[0]?.tables?.eicInspection?.[0]?.outcome === "✕",
-  "Direct inspection cross control did not save",
+  inspectionStored2.certificates?.[0]?.tables?.eicInspection?.[0]?.outcome === "✓",
+  "Direct IET EIC inspection tick did not save",
 );
 await inspection.locator('[data-action="inspection-bulk"][data-value="✓"]').click();
 console.log("INSPECTION_DIRECT_CONTROLS_PASS");
@@ -707,14 +723,10 @@ assert(
 );
 await page.locator('[data-action="circuit-list"]').first().click();
 await page.waitForSelector(".circuit-list");
-await page.waitForTimeout(80);
-const circuitTop = await page
-  .locator("[data-board-add-circuit]")
-  .evaluate((el) => el.getBoundingClientRect().top);
-assert(
-  circuitTop >= 0 && circuitTop < 850,
-  "Saving circuit should return to circuit schedule, top=" + circuitTop,
-);
+await page.waitForFunction(()=>{
+ const r=document.querySelector('.inline-circuit > summary')?.getBoundingClientRect();
+ return r&&r.top>=0&&r.bottom<innerHeight-140;
+});
 console.log("CIRCUIT_FLOW_PASS");
 
 // Circuit numbers should drive the normal schedule order without losing paired test results.
@@ -749,6 +761,9 @@ console.log("CIRCUIT_AUTOSORT_PASS");
 // Rotation/reload must preserve the active certificate, circuit page and autosaved data.
 await page.locator(".inline-circuit").first().locator('[data-action="circuit-open"]').click();
 await page.locator('[data-action="circuit-next"]').click();
+const continuityCombo = page.locator('.combo-field').filter({ has: page.locator('[data-circuit-input="tests"][data-col="continuityMethod"]') });
+await continuityCombo.locator('[data-action="combo-toggle"]').click();
+await continuityCombo.locator('[data-action="combo-option"][data-value="Both"]').click();
 const rotationField = page.locator('[data-circuit-input="tests"][data-col="r2only"]');
 await rotationField.fill("0.20");
 await page.waitForTimeout(450);
@@ -799,6 +814,10 @@ await page
     "33 Chamberlain Road\nKings Heath\nBirmingham\nWest Midlands\nLONG INSTALLATION ADDRESS END",
   );
 await page.locator('[data-field="installationPostcode"]').fill("B13 0AA");
+// Instrument make/model/serial are only shown after enabling the multifunction tester.
+const instrumentSection = page.locator('details.form-section').filter({ has: page.locator('summary').filter({ hasText: 'Test instrument' }) }).first();
+if (!(await instrumentSection.evaluate(el => el.open))) await instrumentSection.locator('summary').first().click();
+await page.locator('[data-field="testerMft"]').check();
 await page.locator('[data-field="testerMake"]').fill("Megger");
 await page.locator('[data-field="testerModel"]').fill("MFT-X1");
 await page.locator('[data-field="testerSerial"]').fill("ABC123");
@@ -838,13 +857,18 @@ assert(
   "Complete & PDF did not save Complete status",
 );
 await page.locator('[data-action="pdf-dismiss"]').click();
-await page.locator('[data-action="status"]').click();
+// Return to draft is in a collapsed More tools menu after completing the PDF.
+const statusTools = page.locator('details.entry-tools').filter({ has: page.locator('[data-action="status"]') }).first();
+if (!(await statusTools.evaluate(el => el.open))) await statusTools.locator('summary').click();
+await statusTools.locator('[data-action="status"]').click();
 await page.waitForTimeout(40);
 console.log("COMPLETE_PDF_PASS");
 
 // Printable worksheet must also download and be landscape.
+const worksheetTools = page.locator('details.entry-tools').filter({ has: page.locator('[data-action="rapid-sheet"]') }).first();
+if (!(await worksheetTools.evaluate(el => el.open))) await worksheetTools.locator('summary').click();
 const worksheetPromise = page.waitForEvent("download");
-await page.getByRole("button", { name: "Site sheet", exact: true }).click();
+await worksheetTools.locator('[data-action="rapid-sheet"]').click();
 const worksheet = await worksheetPromise;
 assert(worksheet.suggestedFilename().includes("Site-Worksheet"), "Site worksheet filename unclear");
 const worksheetPath = await worksheet.path();
@@ -919,6 +943,9 @@ await page.waitForTimeout(50);
 // Start new EIC and verify tester defaults prefill.
 await page.locator('#speed-nav [data-speed="new"]').click();
 await page.locator('.cert-launch[data-type="eic"]').click();
+// New certificate accordions start collapsed. Inspect defaults via the real section UI.
+const newInstrumentSection = page.locator('details.form-section').filter({ has: page.locator('summary').filter({ hasText: 'Test instrument' }) }).first();
+if (!(await newInstrumentSection.evaluate(el => el.open))) await newInstrumentSection.locator('summary').first().click();
 await page.waitForSelector('[data-field="testerMake"]');
 assert(
   (await page.locator('[data-field="testerMake"]').inputValue()) === "Megger",
@@ -1085,7 +1112,7 @@ await page.locator('[data-field="nominalVoltage"]').dispatchEvent("change");
 await page.locator(".inline-circuit").first().locator('[data-action="circuit-open"]').click();
 await page.locator('[data-action="circuit-next"]').click();
 await page.locator('[data-circuit-input="tests"][data-col="zs"]').fill("2.00");
-await page.getByRole("button", { name: "Complete circuit" }).click();
+await page.locator('[data-action="circuit-complete"]').click();
 await page.waitForSelector(".validation-banner.warn");
 assert(
   (await page.locator(".validation-banner.warn").textContent()).includes("need checking"),
@@ -1213,18 +1240,20 @@ await page.locator('#speed-nav [data-speed="more"]').click();
 await page.locator('[data-tool="restore"]').click();
 await page.waitForSelector(".recovery-confirm-modal");
 assert(
-  (await page.locator(".recovery-confirm-modal h2").textContent()) === "Restore latest backup?",
+  (await page.locator(".recovery-confirm-modal h2").textContent()) === "Restore a backup made by this app?",
   "Restore first confirmation wording is unclear",
 );
 await page.locator('[data-action="recovery-confirm-next"]').click();
 assert(
-  (await page.locator(".recovery-confirm-modal h2").textContent()) === "Confirm restore",
+  (await page.locator(".recovery-confirm-modal h2").textContent()) === "Choose your saved certificate backup",
   "Restore second confirmation missing",
 );
 assert(
-  (await page.getByRole("button", { name: "Restore now", exact: true }).count()) === 1,
+  (await page.getByRole("button", { name: "Choose JSON backup", exact: true }).count()) === 1,
   "Restore now button missing",
 );
+assert((await page.locator('[data-action="recovery-restore-auto"]').count())===1,
+  "Automatic on-device backup recovery option missing");
 await page.locator('[data-action="recovery-confirm-cancel"]').last().click();
 assert(
   (await page.locator(".recovery-confirm-modal").count()) === 0,
@@ -1234,6 +1263,23 @@ console.log("RESTORE_DOUBLE_CONFIRM_PASS");
 
 await page.locator(".brand-home").click();
 await page.waitForSelector(".minimal-home");
+
+// Real Restore action must open the file chooser, not silently return to the screen.
+await page.locator('#speed-nav [data-speed="more"]').click();
+await page.locator('[data-tool="restore"]').click();
+await page.locator('[data-action="recovery-confirm-next"]').click();
+const restoreChooserPromise=page.waitForEvent("filechooser");
+await page.locator('[data-action="recovery-confirm-do"]').click();
+const restoreChooser=await restoreChooserPromise;
+await restoreChooser.setFiles({
+  name:"sperin-certificates-backup-empty.json",
+  mimeType:"application/json",
+  buffer:Buffer.from(JSON.stringify({certificates:[],backupSchema:2,jobs:[]}))
+});
+await page.waitForTimeout(150);
+assert((await page.locator(".minimal-home").count())===1,
+  "Restore file chooser failed to return without losing app");
+console.log("RESTORE_FILE_CHOOSER_PASS");
 
 // Import a valid exact backup, then Undo recovery back to the complete current device state.
 const beforeImportRaw = await page.evaluate(
@@ -1261,7 +1307,7 @@ await page.waitForSelector(".profile-modal");
 await page.locator('[data-action="import-backup"]').click();
 await page.waitForSelector(".recovery-confirm-modal");
 assert(
-  (await page.locator(".recovery-confirm-modal h2").textContent()) === "Import backup file?",
+  (await page.locator(".recovery-confirm-modal h2").textContent()) === "Import a Sperin Certificates .json backup?",
   "Import first confirmation missing",
 );
 await page.locator('[data-action="recovery-confirm-next"]').click();
@@ -1337,7 +1383,27 @@ await page.setViewportSize({ width: 390, height: 844 });
 for (const type of certificateTypeOrder) {
   await page.locator('#speed-nav [data-speed="new"]').click();
   await page.locator('.cert-launch[data-type="' + type + '"]').click();
+  if (type === "emergency") {
+    // Choosing an emergency certificate must require an explicit subtype before
+    // the draft is created. No extra regulatory form fields are introduced.
+    await page.waitForSelector('[aria-label="Choose emergency lighting certificate type"]');
+    assert((await page.locator('[data-action="new-emergency"]').count()) === 4, "Emergency certificate type options missing");
+    await page.locator('[data-action="new-emergency"][data-emergency-type="Small installation certificate"]').click();
+  }
   await page.waitForSelector(".form-head");
+  if (type === "emergency") {
+    assert(
+      (await page.locator(".form-title").innerText()).includes("Small installation certificate"),
+      "Emergency subtype is not visible in the certificate heading",
+    );
+    assert(
+      await page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem("sperin-certificates-data-v1") || "{}");
+        return saved.certificates.some((item) => item.type === "emergency" && item.fields?.certificateType === "Small installation certificate");
+      }),
+      "Emergency subtype is not saved with the new certificate",
+    );
+  }
   assert((await page.locator(".app-error").count()) === 0, type + " form hit render error");
   assert(
     (await page.locator('button[data-action="voice-one"]').count()) > 0,
@@ -1353,7 +1419,8 @@ for (const type of certificateTypeOrder) {
   const criticalCount = await criticalButtons.count();
   for (let i = 0; i < criticalCount; i += 1) {
     const box = await criticalButtons.nth(i).boundingBox();
-    if (box) assert(box.height >= 39, type + " critical button is too small: " + box.height);
+    // A zero-size rectangle is a deliberately hidden legacy action, not a tap target.
+    if (box && box.height > 0 && box.width > 0) assert(box.height >= 39, type + " visible critical button is too small: " + box.height);
   }
 
   if (["eic", "eicr", "minor"].includes(type)) {
@@ -1369,6 +1436,24 @@ for (const type of certificateTypeOrder) {
   }
 
   if (type === "minor") {
+    // The field must accept text as well as numbers on mobile keyboards.
+    // Do not use a numeric-only input pattern for a limitation or N/A entry.
+    const zdbInput=page.locator('[data-field="zdb"]');
+    const continuityInput=page.locator('[data-field="r1r2"]');
+    assert((await zdbInput.getAttribute("inputmode")) === "text", "Zdb field still forces numeric keyboard");
+    assert((await continuityInput.getAttribute("inputmode")) === "text", "Test result field still forces numeric keyboard");
+    assert((await zdbInput.getAttribute("pattern")) === null, "Zdb field forbids text with numeric pattern");
+    await zdbInput.fill("N/A");
+    await zdbInput.dispatchEvent("change");
+    await continuityInput.fill("None");
+    await continuityInput.dispatchEvent("change");
+    await page.waitForTimeout(450); // Autosave is debounced by 300 ms.
+    const typedCertificate=await page.evaluate(()=>{
+      const state=JSON.parse(localStorage.getItem("sperin-certificates-data-v1")||"{}");
+      return state.certificates?.find(c=>c.type==="minor")?.fields||{};
+    });
+    assert(typedCertificate.zdb==="N/A" && typedCertificate.r1r2==="None", "Text exceptions were not retained on autosave");
+    console.log("MINOR_TEXT_INPUT_NA_NONE_PASS");
     assert(
       (await page
         .locator(".combo-field")
@@ -1385,10 +1470,13 @@ for (const type of certificateTypeOrder) {
         .count()) === 1,
       "Minor Works missing 33 kA breaking capacity",
     );
-    await page.locator('[data-action="bonding-toggle"][data-value="Water"]').click();
+    // Current Minor Works Appendix 6 form records bonding to each service
+    // independently; the previous free-text "bondingPresent" chip is legacy.
+    // This is an ordinary Yes / No / N/A select, not the numeric combo.
+    await page.locator('[data-field="bondingWater"]').selectOption("Yes");
     assert(
-      (await page.locator('[data-field="bondingPresent"]').inputValue()).includes("Water"),
-      "Minor Works bonding chip did not save Water",
+      (await page.locator('[data-field="bondingWater"]').inputValue()) === "Yes",
+      "Minor Works bonding to water did not save Yes",
     );
   }
 

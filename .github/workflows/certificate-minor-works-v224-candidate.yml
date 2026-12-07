@@ -1,0 +1,145 @@
+name: Verify v226 Minor Works APK against installed v225
+
+on:
+  push:
+    branches: [fix/minor-works-a4-layout, fix/certificates-v197-data-safe-ux]
+    paths:
+      - '.github/workflows/certificate-minor-works-v224-candidate.yml'
+      - '.github/workflows/certificate-e2e.yml'
+      - 'public/certificates/**'
+      - 'certificate-android/**'
+      - 'tests/certificates-*.mjs'
+  workflow_dispatch:
+
+# This workflow cannot create a release, tag or deploy the APK. Only the
+# approved retained signer can produce an installable candidate.
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sperin-minor-works-v226-candidate
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    uses: ./.github/workflows/certificate-e2e.yml
+
+  candidate:
+    needs: regression
+    if: github.ref == 'refs/heads/fix/certificates-v197-data-safe-ux'
+    environment: certificates-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BASELINE_SHA256: 7aa577ae65f14bdd27768a421ceb91e56a55966f4c7d56d543dc3fbfef2d824b
+      RELEASE_PACKAGE: uk.co.sperinservices.certificates.stable.permanent
+      SPERIN_VERIFY_BACKUP_ROUND_TRIP: "1"
+      CANDIDATE_APK: certificate-android/dist/Sperin-Certificates-v226-Candidate.apk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Install Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Download the exact verified v225 APK delivered to the owner
+        uses: actions/download-artifact@v4
+        with:
+          name: Sperin-Certificates-v225-Upgrade-Tested
+          github-token: ${{ github.token }}
+          run-id: 47828202814
+          path: verified-v225
+      - name: Verify the delivered v225 SHA-256 before using it as the baseline
+        run: |
+          set -euo pipefail
+          mkdir -p certificate-android/dist
+          cp verified-v225/Sperin-Certificates-v225-Candidate.apk certificate-android/dist/first.apk
+          printf '%s  %s\n' "$BASELINE_SHA256" certificate-android/dist/first.apk | sha256sum -c -
+      - name: Build v226 and its instrumentation using the retained production key
+        env:
+          SPERIN_KEYSTORE_PATH: ${{ runner.temp }}/sperin-v226-production.jks
+          JKS: ${{ secrets.SPERIN_PERMANENT_JKS_BASE64 }}
+          BACKUP_VERIFIED_SHA256: ${{ secrets.SPERIN_BACKUP_VERIFIED_SHA256 }}
+          SPERIN_STORE_PASSWORD: ${{ secrets.SPERIN_STORE_PASSWORD }}
+          SPERIN_KEY_PASSWORD: ${{ secrets.SPERIN_KEY_PASSWORD }}
+          SPERIN_KEY_ALIAS: ${{ secrets.SPERIN_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$SPERIN_KEYSTORE_PATH"' EXIT
+          pin="$(cat certificate-android/signing/permanent.sha256)"
+          test -n "$JKS" && test -n "$SPERIN_STORE_PASSWORD" && test -n "$SPERIN_KEY_PASSWORD" && test -n "$SPERIN_KEY_ALIAS"
+          test "$pin" = "$BACKUP_VERIFIED_SHA256"
+          printf '%s' "$JKS" | base64 --decode > "$SPERIN_KEYSTORE_PATH"
+          mkdir -p certificate-android/app/src/main/assets/certificates
+          cp -a public/certificates/. certificate-android/app/src/main/assets/certificates/
+          gradle -p certificate-android clean :app:verifyPermanentSigner :app:assemblePermanent :app:assemblePermanentAndroidTest -PtestVariant=permanent -PreleaseVersionCode=226 -Dorg.gradle.jvmargs=-Xmx2g --max-workers=2 --no-daemon --stacktrace
+          cp certificate-android/app/build/outputs/apk/permanent/app-permanent.apk certificate-android/dist/update.apk
+      - name: Verify both APK certificates, exact package, version and bundled renderer
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          pin="$(cat certificate-android/signing/permanent.sha256)"
+          for name in first update; do
+            apk="certificate-android/dist/$name.apk"
+            "$sdk/apksigner" verify --print-certs "$apk" > "$apk.signer.txt"
+            test "$(grep -ic 'certificate SHA-256 digest:' "$apk.signer.txt")" -eq 1
+            grep -Fi "certificate SHA-256 digest: $pin" "$apk.signer.txt"
+            "$sdk/aapt" dump badging "$apk" > "$apk.package.txt"
+            if [[ "$name" == first ]]; then
+              grep -F "package: name='$RELEASE_PACKAGE' versionCode='225'" "$apk.package.txt"
+            else
+              grep -F "package: name='$RELEASE_PACKAGE' versionCode='226' versionName='2.2.6'" "$apk.package.txt"
+            fi
+          done
+          for asset in iet-forms.js vendor/minor-pdf-font.js vendor/minor-pdf-font-license.txt sw.js; do
+            unzip -p certificate-android/dist/update.apk "assets/certificates/$asset" | cmp - "public/certificates/$asset"
+          done
+          python3 certificate-android/qa/inspect-apk.py certificate-android/dist/update.apk
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Populate real v225 and install v226 in place without uninstalling
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash certificate-android/qa/permanent-upgrade.sh
+      - name: Checksum only the exact installed candidate with all test reports present
+        run: |
+          set -euo pipefail
+          for report in upgrade-seed upgrade-check upgrade-reopened upgrade-recovery upgrade-edited-reopened upgrade-minor-delivery orientation-pdf-check pdf-open-check; do
+            grep -F 'OK (1 test)' "certificate-android/dist/$report.txt"
+          done
+          cp certificate-android/dist/update.apk "$CANDIDATE_APK"
+          (
+            cd certificate-android/dist
+            sha256sum "$(basename "$CANDIDATE_APK")" > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+          cmp certificate-android/dist/update.apk "$CANDIDATE_APK"
+      - name: Upload tested APK and verification evidence, without publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sperin-Certificates-v226-Upgrade-Tested
+          if-no-files-found: error
+          path: |
+            ${{ env.CANDIDATE_APK }}
+            certificate-android/dist/SHA256SUMS.txt
+            certificate-android/dist/*.txt
+      - name: Remove any temporary signing file
+        if: always()
+        env:
+          SPERIN_KEYSTORE_PATH: ${{ runner.temp }}/sperin-v226-production.jks
+        run: rm -f "$SPERIN_KEYSTORE_PATH"
