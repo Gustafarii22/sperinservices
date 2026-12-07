@@ -193,6 +193,11 @@ jobs:
           pdftoppm -f 1 -l 1 -png -scale-to 1350 "$PDF" certificate-android/qa-output/minor-a4
           python3 certificate-android/qa/check-minor-layout.py "$PDF"
 
+      - name: Minor Works populated, blank and continuation PDF render regressions
+        run: |
+          node certificate-android/qa/minor-layout-fixtures.mjs
+          python3 certificate-android/qa/verify-minor-layout.py certificate-android/qa-output/minor-layout
+
       - name: Board workflow regressions
         run: |
           node certificate-android/qa/workflow.e2e.mjs
