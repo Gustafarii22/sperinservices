@@ -77,6 +77,7 @@ import java.util.zip.ZipOutputStream;
 
 public class MainActivity extends Activity {
     private static final String APP_PATH = "/certificates-app";
+    private static final String NATIVE_PDF_PATH = "/sperin-native-pdf/226/";
     private static final String BUNDLED_BASE_URL = "https://sperinservices.co.uk" + APP_PATH + "/";
     private static final String APP_URL = BUNDLED_BASE_URL + "?app=1.9.8";
     private static final int FILE_CHOOSER_REQUEST = 1001;
@@ -205,11 +206,15 @@ public class MainActivity extends Activity {
         if (host == null || !"sperinservices.co.uk".equalsIgnoreCase(host) || path == null) return null;
 
         final String prefix = APP_PATH;
-        if (!(path.equals(prefix) || path.equals(prefix + "/") || path.startsWith(prefix + "/"))) return null;
-
         String relative;
-        if (path.equals(prefix) || path.equals(prefix + "/")) relative = "index.html";
-        else relative = path.substring((prefix + "/").length());
+        if (path.startsWith(NATIVE_PDF_PATH)) {
+            relative = path.substring(NATIVE_PDF_PATH.length());
+            if (!"iet-forms.js".equals(relative) && !"vendor/minor-pdf-font.js".equals(relative)) return null;
+        } else if (path.equals(prefix) || path.equals(prefix + "/")) {
+            relative = "index.html";
+        } else if (path.startsWith(prefix + "/")) {
+            relative = path.substring((prefix + "/").length());
+        } else return null;
 
         if (relative.isEmpty()) relative = "index.html";
         if (relative.contains("..") || relative.startsWith("/")) return null;
@@ -235,6 +240,11 @@ public class MainActivity extends Activity {
     private void loadBundledIndex() {
         try {
             String html = readFile(getAssets().open("certificates/index.html"));
+            // These versioned URLs sit outside the old certificate app's
+            // service-worker scope. Only the signed assets can answer them.
+            // Do not change the page origin or its existing storage.
+            html = html.replace("src=\"./vendor/minor-pdf-font.js?", "src=\"" + NATIVE_PDF_PATH + "vendor/minor-pdf-font.js?")
+                       .replace("src=\"./iet-forms.js?", "src=\"" + NATIVE_PDF_PATH + "iet-forms.js?");
             webView.loadDataWithBaseURL(
                     BUNDLED_BASE_URL,
                     html,

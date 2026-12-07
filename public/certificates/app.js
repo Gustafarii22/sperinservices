@@ -2615,7 +2615,10 @@
     try{
       if(!window.SperinIetForms?.build) throw new Error('Certificate form renderer unavailable');
       const doc=window.SperinIetForms.build({cert,schema:SCHEMAS[cert.type],settings,worksheet:false});
-      const pdfName=`${pdfSafeName(cert)}.pdf`;
+      // A fresh Minor Works export must be visibly distinct from an older
+      // PDF with the same certificate number already saved in Downloads.
+      const suffix=cert.type==='minor'?'-A4-grid-'+new Date().toISOString().replace(/[-:.]/g,''):'';
+      const pdfName=`${pdfSafeName(cert)}${suffix}.pdf`;
       toast('Download started…');
       if(window.Android && typeof window.Android.savePdfBase64==='function'){
         const saved=window.Android.savePdfBase64(doc.output('datauristring'),pdfName);
@@ -4325,7 +4328,7 @@
   window.addEventListener('pagehide',()=>{persist();flushNativeAutoBackup();});
   window.addEventListener('beforeunload',()=>{persist();flushNativeAutoBackup();});
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  if (!window.Android && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
   }
 

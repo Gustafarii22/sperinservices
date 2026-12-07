@@ -1,15 +1,15 @@
 /* Local-first certificate UI cache; never cache customer handovers or API data. */
-const CACHE="sperin-certificates-v2-2-5-minor-pdf";
+const CACHE="sperin-certificates-v2-2-6-minor-pdf";
 const SHELL=[
  "./","./index.html","./styles.css?v=1.9.9",
  "./vendor/jspdf.umd.min.js?v=1.9.9",
  "./vendor/jspdf.plugin.autotable.min.js?v=1.9.9",
- "./vendor/minor-pdf-font.js?v=2.2.5","./iet-forms.js?v=2.2.5","./scan-core.js?v=1.9.9",
+ "./vendor/minor-pdf-font.js?v=2.2.6","./iet-forms.js?v=2.2.6","./scan-core.js?v=1.9.9",
  "./board-scan.js?v=1.9.9",
  "./team-workspace.js?v=1.9.9","./ai-assistance.js?v=1.9.9",
  "./instrument-import.js?v=1.9.9","./vendor/qrcode.min.js?v=1.9.9",
  "./job-centre.js?v=1.9.9","./speed-suite.js?v=1.9.9",
- "./live-editing.js?v=1.9.9","./certificate-view.js?v=1.9.9","./app.js?v=2.2.5",
+ "./live-editing.js?v=1.9.9","./certificate-view.js?v=1.9.9","./app.js?v=2.2.6",
  "./pdf-edit-map.js?v=1.9.9","./vendor/pdf.min.mjs","./vendor/pdf.worker.min.mjs",
  "./manifest.webmanifest","./icon.svg"
 ];

@@ -210,8 +210,14 @@ public class UpgradePersistenceTest {
         waitFor(scenario, "!!document.querySelector('.pdf-downloaded-modal')", "Minor Works PDF export did not complete");
         var instrumentation = InstrumentationRegistry.getInstrumentation();
         Context app = instrumentation.getTargetContext();
-        Uri saved = findDownload(app, "UPGRADE-minor-%.pdf");
+        Uri saved = findDownload(app, "UPGRADE-minor-%-A4-grid-%.pdf");
         assertNotNull("Minor Works PDF was not exported to Downloads", saved);
+        try (java.io.InputStream contents = app.getContentResolver().openInputStream(saved)) {
+            assertNotNull("Cannot inspect exported PDF metadata", contents);
+            String bytes = new String(contents.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1);
+            assertTrue("Native export must use the signed A4 grid renderer",
+                    bytes.contains("Sperin Minor Works A4 grid with bold field captions"));
+        }
         ParcelFileDescriptor input = app.getContentResolver().openFileDescriptor(saved, "r");
         assertNotNull("Exported Minor Works PDF cannot be read", input);
         try (PdfRenderer pdf = new PdfRenderer(input)) {

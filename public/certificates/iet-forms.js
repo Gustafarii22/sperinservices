@@ -1677,7 +1677,10 @@
     const opts={worksheet,settings};
     if(cert.type==='eic')renderEic(doc,cert,schema,opts);
     else if(cert.type==='eicr')renderEicrLandscape(doc,cert,schema,opts);
-    else if(cert.type==='minor')renderMinor(doc,cert,schema,opts);
+    else if(cert.type==='minor'){
+      renderMinor(doc,cert,schema,opts);
+      doc.setProperties({subject:'Sperin Minor Works A4 grid with bold field captions'});
+    }
     else renderGeneric(doc,cert,schema,opts);
     if(['pat','ev','solar','commercialFire'].includes(cert.type)){
       for(let page=1;page<=doc.getNumberOfPages();page++){

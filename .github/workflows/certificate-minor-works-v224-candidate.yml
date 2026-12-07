@@ -1,4 +1,4 @@
-name: Verify v225 Minor Works APK against installed v224
+name: Verify v226 Minor Works APK against installed v225
 
 on:
   push:
@@ -18,7 +18,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: sperin-minor-works-v225-candidate
+  group: sperin-minor-works-v226-candidate
   cancel-in-progress: true
 
 jobs:
@@ -32,10 +32,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      BASELINE_SHA256: d20fac159957f7944a1eb69b39a9632067377823432695dd4cde2734887bbd38
+      BASELINE_SHA256: 7aa577ae65f14bdd27768a421ceb91e56a55966f4c7d56d543dc3fbfef2d824b
       RELEASE_PACKAGE: uk.co.sperinservices.certificates.stable.permanent
       SPERIN_VERIFY_BACKUP_ROUND_TRIP: "1"
-      CANDIDATE_APK: certificate-android/dist/Sperin-Certificates-v225-Candidate.apk
+      CANDIDATE_APK: certificate-android/dist/Sperin-Certificates-v226-Candidate.apk
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -49,22 +49,22 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Download the exact verified v224 APK delivered to the owner
+      - name: Download the exact verified v225 APK delivered to the owner
         uses: actions/download-artifact@v4
         with:
-          name: Sperin-Certificates-v224-Upgrade-Tested
+          name: Sperin-Certificates-v225-Upgrade-Tested
           github-token: ${{ github.token }}
-          run-id: 47819610967
-          path: verified-v224
-      - name: Verify the delivered v224 SHA-256 before using it as the baseline
+          run-id: 47828202814
+          path: verified-v225
+      - name: Verify the delivered v225 SHA-256 before using it as the baseline
         run: |
           set -euo pipefail
           mkdir -p certificate-android/dist
-          cp verified-v224/Sperin-Certificates-v224-Candidate.apk certificate-android/dist/first.apk
+          cp verified-v225/Sperin-Certificates-v225-Candidate.apk certificate-android/dist/first.apk
           printf '%s  %s\n' "$BASELINE_SHA256" certificate-android/dist/first.apk | sha256sum -c -
-      - name: Build v225 and its instrumentation using the retained production key
+      - name: Build v226 and its instrumentation using the retained production key
         env:
-          SPERIN_KEYSTORE_PATH: ${{ runner.temp }}/sperin-v225-production.jks
+          SPERIN_KEYSTORE_PATH: ${{ runner.temp }}/sperin-v226-production.jks
           JKS: ${{ secrets.SPERIN_PERMANENT_JKS_BASE64 }}
           BACKUP_VERIFIED_SHA256: ${{ secrets.SPERIN_BACKUP_VERIFIED_SHA256 }}
           SPERIN_STORE_PASSWORD: ${{ secrets.SPERIN_STORE_PASSWORD }}
@@ -80,7 +80,7 @@ jobs:
           printf '%s' "$JKS" | base64 --decode > "$SPERIN_KEYSTORE_PATH"
           mkdir -p certificate-android/app/src/main/assets/certificates
           cp -a public/certificates/. certificate-android/app/src/main/assets/certificates/
-          gradle -p certificate-android clean :app:verifyPermanentSigner :app:assemblePermanent :app:assemblePermanentAndroidTest -PtestVariant=permanent -PreleaseVersionCode=225 -Dorg.gradle.jvmargs=-Xmx2g --max-workers=2 --no-daemon --stacktrace
+          gradle -p certificate-android clean :app:verifyPermanentSigner :app:assemblePermanent :app:assemblePermanentAndroidTest -PtestVariant=permanent -PreleaseVersionCode=226 -Dorg.gradle.jvmargs=-Xmx2g --max-workers=2 --no-daemon --stacktrace
           cp certificate-android/app/build/outputs/apk/permanent/app-permanent.apk certificate-android/dist/update.apk
       - name: Verify both APK certificates, exact package, version and bundled renderer
         run: |
@@ -94,9 +94,9 @@ jobs:
             grep -Fi "certificate SHA-256 digest: $pin" "$apk.signer.txt"
             "$sdk/aapt" dump badging "$apk" > "$apk.package.txt"
             if [[ "$name" == first ]]; then
-              grep -F "package: name='$RELEASE_PACKAGE' versionCode='224'" "$apk.package.txt"
+              grep -F "package: name='$RELEASE_PACKAGE' versionCode='225'" "$apk.package.txt"
             else
-              grep -F "package: name='$RELEASE_PACKAGE' versionCode='225' versionName='2.2.5'" "$apk.package.txt"
+              grep -F "package: name='$RELEASE_PACKAGE' versionCode='226' versionName='2.2.6'" "$apk.package.txt"
             fi
           done
           for asset in iet-forms.js vendor/minor-pdf-font.js vendor/minor-pdf-font-license.txt sw.js; do
@@ -108,7 +108,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Populate real v224 and install v225 in place without uninstalling
+      - name: Populate real v225 and install v226 in place without uninstalling
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -132,7 +132,7 @@ jobs:
       - name: Upload tested APK and verification evidence, without publishing
         uses: actions/upload-artifact@v4
         with:
-          name: Sperin-Certificates-v225-Upgrade-Tested
+          name: Sperin-Certificates-v226-Upgrade-Tested
           if-no-files-found: error
           path: |
             ${{ env.CANDIDATE_APK }}
@@ -141,5 +141,5 @@ jobs:
       - name: Remove any temporary signing file
         if: always()
         env:
-          SPERIN_KEYSTORE_PATH: ${{ runner.temp }}/sperin-v225-production.jks
+          SPERIN_KEYSTORE_PATH: ${{ runner.temp }}/sperin-v226-production.jks
         run: rm -f "$SPERIN_KEYSTORE_PATH"
