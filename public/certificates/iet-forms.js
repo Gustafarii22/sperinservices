@@ -155,7 +155,7 @@
       }
     }
     // Footer stays within the printable edge but is legible on physical A4.
-    doc.setFont('helvetica','bold');doc.setFontSize(7.2);doc.setTextColor(...NAVY);
+    doc.setFont(doc.__minorPdf?'minor-sans':'helvetica','bold');doc.setFontSize(7.2);doc.setTextColor(...NAVY);
     doc.text(BRAND+' - Page '+page+' of '+total,w/2,h-7.2,{align:'center'});
   }
   function box(doc,x,y,w,h,title,opts={}){
@@ -308,20 +308,9 @@
 
   // Customer guidance is appended to the issued certificate, as required by the
   // Appendix 6 model forms. This is a fresh plain-English rendering, not an IET logo.
-  function renderElectricalRecipientGuidance(doc,cert,schema,kind){
-    const minor=kind==='minor';
-    const pageTitle=minor?'MINOR ELECTRICAL INSTALLATION WORKS CERTIFICATE':'ELECTRICAL INSTALLATION CERTIFICATE';
-    const guidance=minor?[
-      'This certificate confirms that the minor alteration or addition described in Section A has been designed, constructed, inspected and tested in accordance with BS 7671, subject to the recorded departures.',
-      'The certificate is intended for work on an existing circuit; it must not be used for a new circuit, consumer-unit replacement or a wider installation requiring an Electrical Installation Certificate. A separate Minor Works certificate is appropriate for each existing circuit affected.',
-      'Keep the certificate for the owner and pass it to the owner if you commissioned the work on another person’s behalf. The issuing contractor should keep a duplicate.',
-      'The person signing is responsible for the design, installation, inspection and testing work covered by the declaration. A certificate should be retained and shown to anyone later inspecting or altering the installation.',
-      'Arrange periodic inspection by a skilled person competent in this work.',
-      'Where an RCD has a user test button, operate it every six months in accordance with the manufacturer’s instructions. If it fails to trip, seek competent advice.',
-      'Where an AFDD has a manual test button, follow the manufacturer’s testing instructions, normally every six months. Consider its automatic test function when applicable.',
-      'Inspect any SPD status indicator as instructed by the manufacturer. If it indicates a failure, obtain competent advice.',
-      'Where another source of supply is present, check that suitable warning notices are provided at relevant origins, distribution boards and points of isolation.'
-    ]:[
+  function renderElectricalRecipientGuidance(doc,cert,schema){
+    const pageTitle='ELECTRICAL INSTALLATION CERTIFICATE';
+    const guidance=[
       'This certificate records the design, construction, inspection and testing of the new work described in Section B, subject to any departures stated in Section C.',
       'The original certificate and all schedules should be given to the installation owner, and a copy retained by the issuing contractor. Keep them securely for future inspection, maintenance or property transfer.',
       'For projects subject to the Construction (Design and Management) Regulations, retain the certificate and schedules with the project health and safety documentation.',
@@ -333,7 +322,7 @@
       'Inspect any SPD status indicator in accordance with the manufacturer’s information. If its indication is not satisfactory, obtain competent advice.',
       'For alternative or additional sources of supply, warning notices should be displayed at the origin, distribution board and relevant points of isolation.'
     ];
-    doc.addPage('a4',minor?'portrait':'landscape');
+    doc.addPage('a4','landscape');
     const title=()=>pageFrame(doc,pageTitle,display(cert.number,false,true),schema.standard);
     title();
     const width=doc.internal.pageSize.getWidth()-20;
@@ -343,7 +332,7 @@
       body:guidance.map((g,i)=>[String(i+1)+'. '+g]),
       margin:{left:10,right:10,top:30,bottom:14},
       tableWidth:width,theme:'grid',rowPageBreak:'avoid',
-      styles:{fontSize:minor?8.0:8.7,cellPadding:minor?2.5:3.1,minCellHeight:minor?9:11,lineColor:LINE,lineWidth:.12,textColor:INK,overflow:'linebreak'},
+      styles:{fontSize:8.7,cellPadding:3.1,minCellHeight:11,lineColor:LINE,lineWidth:.12,textColor:INK,overflow:'linebreak'},
       didDrawPage:title
     });
   }
@@ -520,96 +509,289 @@
     ],{0:{cellWidth:78},1:{cellWidth:w-78}},{colSpan:2});
 
     renderCircuitSchedules(doc,cert,schema,opts);
-    renderElectricalRecipientGuidance(doc,cert,schema,'eic');
+    renderElectricalRecipientGuidance(doc,cert,schema);
   }
 
+  // The Minor Works model is a measured grid. Labels, values and ticks each
+  // own a cell; no text is truncated to force it into an A4 page.
   function renderMinor(doc,cert,schema,opts){
-    const worksheet=!!opts.worksheet,f=cert.fields||{},x=10,w=190;
-    doc.setPage(1);let y=pageFrame(doc,'MINOR ELECTRICAL INSTALLATION WORKS CERTIFICATE',display(cert.number,worksheet,true),schema.standard);
-    write(doc,'To be used only for minor electrical work which does not include the provision of a new circuit',10,y-1,190,{size:6.2});
-    y+=3;
-    let top=box(doc,x,y,w,48,'SECTION A: DESCRIPTION OF THE MINOR WORKS');
-    labelValue(doc,'Details of the Client',display(f.clientName,worksheet),x+2,top+5,105,{labelW:28});
-    labelValue(doc,'Date minor works completed',worksheet?'':fmtDate(f.completionDate),x+109,top+5,79,{labelW:39});
-    labelValue(doc,'Installation location/address',display(f.installationAddress,worksheet),x+2,top+11,w-4,{labelW:36,maxLines:2});
-    labelValue(doc,'Description of the minor works',display(f.description,worksheet),x+2,top+18,w-4,{labelW:39,maxLines:2});
-    labelValue(doc,'Departures - BS 7671 amended '+(worksheet?'........':(f.standardAmendedTo?fmtDate(f.standardAmendedTo):'........'))+' (date)',display(f.departures,worksheet),x+2,top+25,w-4,{labelW:87,maxLines:2});
-    labelValue(doc,'Permitted exceptions / risk assessment',display(f.permittedExceptions,worksheet),x+2,top+31,145,{labelW:46,maxLines:2});
-    checkbox(doc,x+w-42,top+31,yes(f.riskAssessmentAttached,'Yes')&&!worksheet,'Risk assessment attached',{fontSize:5.8,labelWidth:37});
-    labelValue(doc,'Comments / defects observed in existing installation',display(f.existingDefects,worksheet),x+2,top+37,w-4,{labelW:87,maxLines:1,confineLabel:true});
-    y+=49;
+    const worksheet=!!opts.worksheet,f=cert.fields||{},x=11;
+    const w=doc.internal.pageSize.getWidth()-2*x,bottom=282;
+    const grid=[210,222,235], pad=1.5, lh=3.35;
+    const font='minor-sans';
+    const field=(label,key,extra={})=>({label,key,...extra});
+    const data=(key)=>worksheet?'':f[key]??'';
+    const dated=(label,key,extra={})=>field(label,key,{value:fmtDate(data(key)),...extra});
+    const label=(text)=>({note:text});
+    const paint=(size,weight='normal',color=INK)=>{
+      doc.setFont(font,weight);doc.setFontSize(size);doc.setTextColor(...color);
+    };
+    const wrap=(value,width,size,weight='normal')=>{
+      paint(size,weight);
+      const out=[];
+      // Explicit line breaks are meaningful for addresses. Split overlong
+      // unbroken strings by code point rather than dropping the overflow.
+      for(const paragraph of String(value??'').replace(/\r\n?/g,'\n').split('\n')){
+        let run='';
+        for(const token of paragraph.match(/[^ \t]+|[ \t]+/gu)||[]){
+          if(/^[ \t]+$/.test(token)){if(run)run+=' ';continue;}
+          if(doc.getTextWidth(run+token)<=width){run+=token;continue;}
+          if(run.trimEnd()){out.push(run.trimEnd());run='';}
+          if(doc.getTextWidth(token)<=width){run=token;continue;}
+          for(const ch of token){
+            if(run&&doc.getTextWidth(run+ch)>width){out.push(run);run='';}
+            run+=ch;
+          }
+        }
+        out.push(run.trimEnd());
+      }
+      return out;
+    };
+    const lines=(items,left,top,size,weight='normal',color=INK,leading=lh,right=false)=>{
+      paint(size,weight,color);
+      items.forEach((text,i)=>{if(text)doc.text(text,left,top+i*leading,{align:right?'right':'left'});});
+    };
+    const check=(cx,cy,checked)=>{
+      doc.setDrawColor(...GREY);doc.setLineWidth(.18);doc.roundedRect(cx,cy,2.35,2.35,.25,.25);
+      if(checked){
+        doc.setDrawColor(...BLUE);doc.setLineWidth(.36);
+        doc.line(cx+.42,cy+1.16,cx+.96,cy+1.76);
+        doc.line(cx+.96,cy+1.76,cx+1.98,cy+.57);
+      }
+    };
+    if(!window.SperinMinorPdfFont)throw new Error('Minor Works PDF font unavailable');
+    window.SperinMinorPdfFont(doc);
+    doc.__minorPdf=true;
+    const markLine=(x1,y,x2)=>{
+      doc.setDrawColor(...grid);doc.setLineWidth(.2);doc.line(x1,y,x2,y);
+    };
+    const mainTitle='MINOR ELECTRICAL INSTALLATION WORKS CERTIFICATE';
+    const ref=worksheet?'':String(cert.number||f.certificateNo||'');
+    const frame=(withScope=false)=>{
+      const pw=doc.internal.pageSize.getWidth(),ph=doc.internal.pageSize.getHeight();
+      doc.setDrawColor(...BLUE);doc.setLineWidth(.38);doc.rect(6,6,pw-12,ph-12);
+      let brandX=x;
+      if(doc.__sperinLogo){
+        const logo=doc.__sperinLogo,p=doc.getImageProperties(logo.data);
+        const ratio=Math.min(14/p.width,9/p.height),lw=p.width*ratio,hh=p.height*ratio;
+        doc.addImage(logo.data,logo.format,x+(14-lw)/2,9+(9-hh)/2,lw,hh,undefined,'FAST');
+        brandX=x+17;
+      }
+      lines(wrap(BRAND.toUpperCase(),w-(brandX-x)-1,10.5,'bold'),brandX,13.6,10.5,'bold',NAVY);
+      lines(['ELECTRICAL CERTIFICATION'],brandX,17.5,6.5,'bold',GREY);
+      doc.setDrawColor(...BLUE);doc.setLineWidth(.42);doc.line(x,19.5,x+w,19.5);
+      lines(wrap(mainTitle,w,13.5,'bold'),x,25.7,13.5,'bold',NAVY);
+      const ml=wrap('Certificate No.:',25,7.2,'bold');
+      const rv=wrap(ref,98,8.4);
+      lines(ml,x,31,7.2,'bold',GREY);
+      lines(rv,x+25,31,8.4);
+      if(!ref) markLine(x+25,31.7,x+95);
+      lines([schema.standard],x+w,31,8.3,'bold',NAVY,lh,true);
+      let next=33+Math.max(1,rv.length)*lh;
+      if(withScope){
+        const notice=wrap('For minor works on an existing circuit only. Not for the provision of a new circuit.',w,7.8);
+        lines(notice,x,next,7.8,'normal',GREY);
+        next+=notice.length*lh;
+      }
+      return next;
+    };
+    doc.setPage(1);
+    let y=frame(true), sectionTitle='';
+    const titleHeight=(title)=>3.35*(wrap(title,w-5,8.1,'bold').length)+2.2;
+    const heading=(title)=>{
+      const l=wrap(title,w-5,8.1,'bold'),h=titleHeight(title);
+      doc.setFillColor(...PALE);doc.rect(x,y,w,h,'F');
+      lines(l,x+2,y+3.7,8.1,'bold',NAVY);
+      y+=h;
+    };
+    const newPage=(continued)=>{
+      doc.addPage('a4','portrait');y=frame();
+      if(continued)heading(sectionTitle+' (CONTINUED)');
+    };
+    const start=(title,firstRowHeight)=>{
+      if(y+titleHeight(title)+firstRowHeight>bottom)newPage(false);
+      heading(title);sectionTitle=title;
+    };
+    const prepCell=(entry,width)=>{
+      if(entry.option){
+        return {...entry,width,count:1};
+      }
+      if(entry.note!==undefined){
+        const ns=entry.noteSize||7.2,nl=wrap(entry.note,width-2*pad,ns,entry.strong?'bold':'normal');
+        return {...entry,width,ns,nl,count:nl.length};
+      }
+      const source=entry.value!==undefined?entry.value:data(entry.key);
+      const value=String(source??'');
+      const usable=width-2*pad;
+      const lsize=entry.lsize||7.1,vsize=8.2;
+      paint(lsize,'bold');
+      const lw=entry.stacked?usable:Math.min(usable-12,entry.lw||doc.getTextWidth(entry.label)+2.15);
+      const vw=entry.stacked?usable:usable-lw;
+      const ll=wrap(entry.label,lw-.45,lsize,'bold');
+      const vl=wrap(value,vw-(entry.tick?3.9:0),vsize);
+      const startAt=entry.stacked?ll.length:0;
+      const count=Math.max(ll.length,startAt+vl.length,entry.minLines||0)+(entry.image?4:0);
+      return {...entry,width,usable,lw,vw,lsize,vsize,ll,vl,startAt,count};
+    };
+    const row=(defs)=>{
+      const fractions=defs.reduce((a,q)=>a+(q.fraction||1),0);
+      const entries=defs.map(q=>prepCell(q,w*(q.fraction||1)/fractions));
+      const total=Math.max(...entries.map(e=>e.count)), overhead=1.95;
+      return {
+        height:total*lh+overhead,
+        draw(){
+          for(let at=0;at<total;){
+            let n=Math.floor((bottom-y-overhead+.0001)/lh);
+            if(n<=0||(at===0&&n<Math.min(3,total))){
+              newPage(true);n=Math.floor((bottom-y-overhead+.0001)/lh);
+            }
+            if(n<=0)throw new Error('Certificate header leaves no printable space for Minor Works data');
+            let end=Math.min(total,at+n);
+            for(const e of entries){
+              if(e.image && end>e.count-4 && end<e.count)end=e.count-4;
+            }
+            if(end<=at){newPage(true);continue;}
+            const h=(end-at)*lh+overhead;
+            let cx=x;
+            entries.forEach(e=>{
+              doc.setDrawColor(...grid);doc.setLineWidth(.17);doc.rect(cx,y,e.width,h);
+              const tx=cx+pad, ty=y+3.25;
+              if(e.option&&at===0){
+                check(tx,ty-2.24,e.checked);
+                lines([e.option],tx+3.6,ty,6.9,'normal',INK);
+              }else if(e.option){
+                // Options belong to the first fragment of their row.
+              }else if(e.nl){
+                lines(e.nl.slice(at,end),tx,ty,e.ns,e.strong?'bold':'normal',GREY);
+              }else{
+                lines(e.ll.slice(at,end),tx,ty,e.lsize,'bold',GREY);
+                if(at>0&&!e.stacked&&e.lw>27&&at>=e.ll.length&&at<e.vl.length){
+                  lines(wrap(e.label+' (cont.)',e.lw-.45,e.lsize,'bold').slice(0,end-at),tx,ty,e.lsize,'bold',GREY);
+                }
+                const vx=tx+(e.stacked?0:e.lw), right=tx+e.usable;
+                for(let i=Math.max(at,e.startAt);i<Math.min(end,e.startAt+e.vl.length);i++){
+                  const baseline=ty+(i-at)*lh;
+                  if(e.tick&&i===e.startAt)check(vx,baseline-2.1,yes(e.vl[0],'Yes')||yes(e.vl[0],'✓'));
+                  lines([e.vl[i]],e.numeric?right:(vx+(e.tick?3.9:0)),baseline,e.vsize,'normal',INK,lh,e.numeric);
+                }
+                if(e.image&&end>=e.count&&at<=e.count-4){
+                  const p=doc.getImageProperties(e.image.data);
+                  const scale=Math.min(e.vw/p.width,11.5/p.height);
+                  const imageY=y+1.1+(e.count-4-at)*lh;
+                  doc.addImage(e.image.data,e.image.format,vx,imageY,p.width*scale,p.height*scale,undefined,'FAST');
+                }
+                if(doc.__editRegions&&e.key&&at===0){
+                  doc.__editRegions.push({scope:'field',key:e.key,page:doc.internal.getCurrentPageInfo().pageNumber,x:vx,y:y+e.startAt*lh,width:e.vw,height:Math.max(lh,h-e.startAt*lh)});
+                }
+              }
+              cx+=e.width;
+            });
+            y+=h;at=end;
+          }
+        }
+      };
+    };
+    const section=(title,defs)=>{
+      const rows=defs.map(row);
+      // A heading must be paired with at least the start of its first row.
+      start(title,rows[0].height<=Math.floor((bottom-54)/lh)*lh?rows[0].height:14);
+      rows.forEach(r=>r.draw());
+      y+=2.35;
+    };
+    const joinAddress=()=>{
+      const address=String(data('installationAddress')),postcode=String(data('installationPostcode')).trim();
+      const compare=(str)=>str.toUpperCase().replace(/\s/g,'');
+      return postcode&&!compare(address).endsWith(compare(postcode))?[address,postcode].filter(Boolean).join('\n'):address;
+    };
+    const earthingOptions=['TN-S','TN-C-S (PME)','TN-C-S (PNB)','TT','TN-C','IT'];
+    const earthing=String(data('earthingArrangement'));
+    const legacyBonding=String(data('bondingPresent'));
+    const legacyTokens=new Set(legacyBonding.toLowerCase().split(/[,;/&+\n]|\band\b/).map(s=>s.trim()));
+    const bonding=(name,key,aliases=[])=>field(name,key,{tick:true,value:data(key)||([name,...aliases].some(a=>legacyTokens.has(a.toLowerCase()))?'Yes':'')});
+    const bondOther=data('bondingOtherDetail')||(!data('bondingOther')?legacyBonding:'');
+    const imageData=(src)=>{
+      const data=String(src??'');
+      const m=/^data:image\/(png|jpeg);base64,/i.exec(data);
+      return m?{data,format:m[1].toUpperCase()}:null;
+    };
+    const fieldSignature=data('signature');
+    const savedImage=imageData(fieldSignature);
+    const approvedImage=!worksheet&&cert.signatureApprovedAt?imageData(opts.settings.reportSignature):null;
+    const declarationAmendment=dated('BS 7671 amended to (date)','declarationAmendedTo',{
+      value:fmtDate(data('declarationAmendedTo')||data('standardAmendedTo')),fraction:1.02
+    });
+    const n=(caption,key,extra={})=>field(caption,key,{numeric:true,...extra});
+    section('SECTION A: DESCRIPTION OF THE MINOR WORKS',[
+      [field('Details of the client','clientName',{fraction:1.9}),dated('Date minor works completed','completionDate',{fraction:1,lw:44})],
+      [field('Installation location/address','installationAddress',{value:joinAddress(),lw:44,minLines:2})],
+      [field('Description of the minor works','description',{lw:49,minLines:2})],
+      [field('Departures from BS 7671 (Regs 120.3, 133.1.2, 133.1.3, 133.5)','departures',{fraction:1.8,lw:63}),dated('BS 7671 amended to (date)','standardAmendedTo',{fraction:1})],
+      [field('Permitted exceptions (Reg. 411.3.3)','permittedExceptions',{fraction:1.8,lw:64}),field('Risk assessment attached (where applicable)','riskAssessmentAttached',{fraction:1,tick:true,lw:38})],
+      [field('Comments / defects in the existing installation (Reg. 644.1.2)','existingDefects',{lw:73,minLines:2})]
+    ]);
+    section('SECTION B: EARTHING AND BONDING ARRANGEMENTS (REG. 132.16)',[
+      [field('System earthing arrangement','earthingArrangement',{value:earthingOptions.includes(earthing)?'':earthing,lw:46,fraction:2.82}),
+        ...earthingOptions.map(name=>({option:name,checked:earthing===name,fraction:name.length>4?1.37:.68}))],
+      [n('Earth fault loop impedance at the DB supplying the final circuit: Zdb (Ω)','zdb',{lw:117,fraction:2.6}),
+       field('Adequate earthing conductor','earthingConductorAdequate',{tick:true,lw:43,fraction:1.25})],
+      [{...label('Main protective bonding to:'),fraction:1.45},{...bonding('Water','bondingWater'),fraction:.86},{...bonding('Gas','bondingGas'),fraction:.72},{...bonding('Oil','bondingOil'),fraction:.72},{...bonding('Structural steel','bondingSteel',['steel']),fraction:1.13},{...bonding('Other','bondingOther'),fraction:.8}],
+      [field('Other (specify)','bondingOtherDetail',{value:bondOther,lw:29})]
+    ]);
+    section('SECTION C: CIRCUIT DETAILS',[
+      [field('DB reference no.','dbReference',{fraction:.85}),field('DB location and type','dbLocationType',{fraction:2.15})],
+      [field('Circuit no.','circuitNo',{fraction:.55}),field('Circuit description','circuitDescription',{fraction:1.75}),field('Reference method*','referenceMethod',{fraction:.8})],
+      [n('Live conductor csa (mm²)','liveCsa',{fraction:1}),n('CPC csa (mm²)','cpcCsa',{fraction:.73}),label('* BS 7671 Appendix 4, Table 4A2.')],
+      [field('OCPD BS (EN)','ocpdBs',{fraction:1.32}),field('OCPD type','ocpdType',{fraction:.72}),n('OCPD rating (A)','ocpdRating',{fraction:.85}),n('Breaking capacity (kA)','breakingCapacity',{fraction:1.05})],
+      [field('RCD BS (EN)','rcdBs',{fraction:1.21}),field('RCD type','rcdType',{fraction:.71}),n('Rating (A)','rcdRating',{fraction:.68}),n('RCD IΔn (mA)','rcdIdn',{fraction:.83}),n('Rated delay (ms)','rcdDelay',{fraction:1.03})],
+      [field('AFDD BS (EN)','afddBs',{fraction:1.33}),n('AFDD rating (A)','afddRating',{fraction:.84}),field('SPD BS (EN)','spdBs',{fraction:1.3}),field('SPD type','spdType',{fraction:.67})]
+    ]);
+    section('SECTION D: TEST RESULTS FOR THE ALTERED OR EXTENDED CIRCUIT (WHERE RELEVANT AND PRACTICABLE)',[
+      [{note:'Protective conductor continuity',strong:true,fraction:1.27},n('(R1 + R2) (Ω)','r1r2'),n('or R2 (Ω)','r2')],
+      [{note:'Ring final conductor continuity',strong:true,fraction:1.27},n('r1–r1 (Ω)','ringR1',{fraction:.67}),n('rn–rn (Ω)','ringRn',{fraction:.67}),n('r2–r2 (Ω)','ringR2',{fraction:.66})],
+      [{note:'Insulation resistance',strong:true,fraction:1.27},n('Test voltage (V)','irVoltage',{fraction:.67}),n('Live–Live (MΩ)','irLL',{fraction:.67}),n('Live–Earth (MΩ)','irLE',{fraction:.66})],
+      [field('Polarity satisfactory','polarity',{fraction:.85}),n('Maximum measured earth fault loop impedance: Zs (Ω)','zs',{fraction:1.9,lw:82})],
+      [n('RCD disconnection time at IΔn (ms)','rcdTime',{fraction:1.25}),field('RCD test button satisfactory','rcdButton',{fraction:1})],
+      [field('AFDD test button satisfactory','afddButton',{fraction:1}),field('SPD functionality confirmed','spdFunction',{fraction:1})],
+      [{note:'Not all AFDDs have a test button; not all SPDs have a visible status indication.',noteSize:6.9}]
+    ]);
+    section('SECTION E: DECLARATION',[
+      [{note:'I certify that the work covered by this certificate does not impair the safety of the existing installation. It was designed, constructed, inspected and tested to BS 7671:2018 as amended to the date below. To the best of my knowledge and belief it complied at the time of inspection, except as detailed in Section A.',noteSize:7.45}],
+      [declarationAmendment,field('Name','engineerName',{fraction:1.02}),field('For/on behalf of','forOnBehalfOf',{fraction:1})],
+      [field('Address','address',{fraction:1.04,minLines:2}),field('Signature','signature',{value:savedImage?'':fieldSignature,image:savedImage||approvedImage,lw:22,fraction:1})],
+      [field('Position','position',{fraction:1.04}),dated('Date','declarationDate',{fraction:1})]
+    ]);
 
-    top=box(doc,x,y,w,39,'SECTION B: PRESENCE AND ADEQUACY OF INSTALLATION EARTHING AND BONDING ARRANGEMENTS');
-    labelValue(doc,'System earthing arrangement',display(f.earthingArrangement,worksheet),x+2,top+6,w-4,{labelW:36});
-    labelValue(doc,'Earth fault loop impedance at distribution board Zdb (Ω)',display(f.zdb,worksheet),x+2,top+13,w-4,{labelW:92,confineLabel:true});
-    labelValue(doc,'Adequate earthing conductor present',display(f.earthingConductorAdequate,worksheet),x+2,top+20,w-4,{labelW:60,confineLabel:true});
-    write(doc,'Main bonding to:',x+2,top+27,33,{size:5.9,bold:true});
-    const legacyBonding=String(f.bondingPresent||'').toLowerCase();
-    const bondItems=[['Water','bondingWater',38],['Gas','bondingGas',69],['Oil','bondingOil',94],['Steel','bondingSteel',118],['Other','bondingOther',150]];
-    bondItems.forEach(([label,key,offset])=>checkbox(doc,x+offset,top+27,!worksheet&&(yes(f[key],'Yes')||(!f[key]&&legacyBonding.includes(label.toLowerCase()))),label,{size:2.8,fontSize:5.3,labelWidth:20}));
-    write(doc,display(f.bondingOtherDetail||(!f.bondingOther?f.bondingPresent:''),worksheet),x+171,top+27,17,{size:5.3,maxLines:1});
-    y+=40;
-
-    top=box(doc,x,y,w,58,'SECTION C: CIRCUIT DETAILS');
-    labelValue(doc,'DB Reference No.',display(f.dbReference,worksheet),x+2,top+5,55,{labelW:24});
-    labelValue(doc,'DB Location and type',display(f.dbLocationType,worksheet),x+59,top+5,129,{labelW:32});
-    labelValue(doc,'Circuit No.',display(f.circuitNo,worksheet),x+2,top+12,38,{labelW:18});
-    labelValue(doc,'Circuit description',display(f.circuitDescription,worksheet),x+42,top+12,91,{labelW:28});
-    labelValue(doc,'Reference method',display(f.referenceMethod,worksheet),x+135,top+12,53,{labelW:26});
-    labelValue(doc,'Live csa mm²',display(f.liveCsa,worksheet),x+2,top+19,54,{labelW:22});
-    labelValue(doc,'CPC csa mm²',display(f.cpcCsa,worksheet),x+58,top+19,54,{labelW:22});
-    write(doc,'Circuit overcurrent protective device',x+2,top+26,56,{size:6.3,bold:true});
-    labelValue(doc,'BS (EN)',display(f.ocpdBs,worksheet),x+2,top+32,45,{labelW:14});
-    labelValue(doc,'Type',display(f.ocpdType,worksheet),x+49,top+32,34,{labelW:10});
-    labelValue(doc,'Rating A',display(f.ocpdRating,worksheet),x+85,top+32,35,{labelW:14});
-    labelValue(doc,'Breaking kA',display(f.breakingCapacity,worksheet),x+122,top+32,43,{labelW:19});
-    write(doc,'RCD',x+2,top+39,12,{size:6.2,bold:true});
-    labelValue(doc,'BS (EN)',display(f.rcdBs,worksheet),x+15,top+39,42,{labelW:14});
-    labelValue(doc,'Type',display(f.rcdType,worksheet),x+59,top+39,31,{labelW:10});
-    labelValue(doc,'Rating A',display(f.rcdRating,worksheet),x+92,top+39,31,{labelW:14});
-    labelValue(doc,'IΔn mA',display(f.rcdIdn,worksheet),x+125,top+39,31,{labelW:14});
-    labelValue(doc,'Delay ms',display(f.rcdDelay,worksheet),x+158,top+39,30,{labelW:15});
-    labelValue(doc,'AFDD BS (EN) / rating',display((f.afddBs||'')+' '+(f.afddRating||''),worksheet),x+2,top+46,92,{labelW:35});
-    labelValue(doc,'SPD BS (EN) / type',display((f.spdBs||'')+' '+(f.spdType||''),worksheet),x+96,top+46,92,{labelW:31});
-    y+=59;
-
-    top=box(doc,x,y,w,54,'SECTION D: TEST RESULTS FOR THE ALTERED OR EXTENDED CIRCUIT');
-    labelValue(doc,'Protective conductor continuity (R1 + R2) Ω',display(f.r1r2,worksheet),x+2,top+7,91,{labelW:53});
-    labelValue(doc,'or R2 Ω',display(f.r2,worksheet),x+95,top+7,43,{labelW:16});
-    labelValue(doc,'Ring r1-r1 Ω',display(f.ringR1,worksheet),x+2,top+15,48,{labelW:23});
-    labelValue(doc,'rn-rn Ω',display(f.ringRn,worksheet),x+52,top+15,43,{labelW:16});
-    labelValue(doc,'r2-r2 Ω',display(f.ringR2,worksheet),x+97,top+15,43,{labelW:16});
-    labelValue(doc,'IR test voltage V',display(f.irVoltage,worksheet),x+2,top+23,51,{labelW:25});
-    labelValue(doc,'Live-Live MΩ',display(f.irLL,worksheet),x+55,top+23,51,{labelW:23});
-    labelValue(doc,'Live-Earth MΩ',display(f.irLE,worksheet),x+108,top+23,51,{labelW:25});
-    labelValue(doc,'Polarity satisfactory',display(f.polarity,worksheet),x+2,top+31,57,{labelW:30});
-    labelValue(doc,'Maximum measured Zs Ω',display(f.zs,worksheet),x+61,top+31,64,{labelW:35});
-    // The built-in Helvetica font has no Greek delta. Use PDF Symbol for that glyph.
-    const timeLabelX=x+127, timeLabelY=top+31;
-    const timePrefix='RCD disconnection time at I';
-    write(doc,timePrefix,timeLabelX,timeLabelY,45,{size:6.4,bold:true});
-    const deltaX=timeLabelX+doc.getTextWidth(timePrefix);
-    doc.setFont('symbol','normal');
-    doc.text('D',deltaX,timeLabelY);
-    const suffixX=deltaX+doc.getTextWidth('D');
-    write(doc,'n (ms)',suffixX,timeLabelY,12,{size:6.4,bold:true});
-    const timeValue=display(f.rcdTime,worksheet);
-    if(timeValue)write(doc,timeValue,timeLabelX+44,timeLabelY,17,{size:6.5,maxLines:2});
-    else dotted(doc,timeLabelX+44,timeLabelY+.8,timeLabelX+60);
-    labelValue(doc,'RCD test button',display(f.rcdButton,worksheet),x+2,top+39,57,{labelW:25});
-    labelValue(doc,'AFDD test button',display(f.afddButton,worksheet),x+61,top+39,57,{labelW:28});
-    labelValue(doc,'SPD functionality',display(f.spdFunction,worksheet),x+120,top+39,68,{labelW:29});
-    y+=55;
-
-    top=box(doc,x,y,w,56,'SECTION E: DECLARATION');
-    write(doc,'I certify that the work covered by this certificate does not impair the safety of the existing installation and has been designed, constructed, inspected and tested in accordance with BS 7671:2018 amended to '+(worksheet?'........':(f.standardAmendedTo?fmtDate(f.standardAmendedTo):'........'))+' (date), and that to the best of my knowledge and belief it complied at the time of inspection, except as stated in Section A.',x+2,top+7,w-4,{size:6.2,lineHeight:3,maxLines:4});
-    labelValue(doc,'Name',display(f.engineerName,worksheet),x+2,top+23,91,{labelW:15});
-    labelValue(doc,'For/on behalf of',display(f.forOnBehalfOf,worksheet),x+95,top+23,93,{labelW:28});
-    labelValue(doc,'Address',display(f.address,worksheet),x+2,top+32,91,{labelW:18,maxLines:2});
-    labelValue(doc,'Position',display(f.position,worksheet),x+95,top+32,93,{labelW:18});
-    labelValue(doc,'Signature',display(f.signature,worksheet),x+2,top+45,91,{labelW:18});
-    labelValue(doc,'Date',worksheet?'':fmtDate(f.declarationDate),x+95,top+45,93,{labelW:12});
-    renderElectricalRecipientGuidance(doc,cert,schema,'minor');
+    newPage(false);
+    const guidance=[
+      ['What this certificate covers','This certificate records the design, construction, inspection and testing of the minor work in accordance with BS 7671, subject to any departures stated in Section A.'],
+      ['One certificate for each circuit','Minor Works certificates are for work on an existing circuit. You should receive one for each existing circuit affected. Do not use this form for a new circuit, a replacement consumer unit or distribution board, or more extensive work requiring an Electrical Installation Certificate.'],
+      ['Who keeps the original','The recipient should receive the original and the issuer should keep a duplicate. If you ordered the work but do not own the installation, pass the certificate or a copy to the owner.'],
+      ['Signature and keeping the record','The signatory is authorised by the company carrying out the work. Keep the certificate safe, show it to anyone inspecting or working on the installation and pass it to the new owner if you leave.'],
+      ['Periodic inspection','Arrange inspection at suitable intervals by a skilled person competent to carry it out.'],
+      ['Residual current device (RCD)','Where an RCD has a button marked T or Test, press it every six months. The supply should switch off; reset the device to restore it. If it does not switch off, seek expert advice.'],
+      ['Arc fault detection device (AFDD)','Press the manual test button every six months where fitted. If the device also tests itself automatically, take account of the manufacturer’s instructions for manual testing.'],
+      ['Surge protective device (SPD)','Check the status indicator as the manufacturer directs. Seek expert advice if the indicator shows that the device is not working.'],
+      ['Alternative or additional supplies','Warning notices should be at the origin or meter position, or at the consumer unit or distribution board if remote, and at every point of isolation of all sources.']
+    ];
+    y+=4;
+    lines(['GUIDANCE FOR RECIPIENTS'],x,y,14.2,'bold',NAVY);
+    y+=6.8;
+    guidance.forEach(([name,body],i)=>{
+      const gl=wrap(body,w-19,10.1), height=10+gl.length*4.55;
+      doc.setFillColor(...PALE);doc.roundedRect(x,y,8,7,1,1,'F');
+      lines([String(i+1)+'.'],x+1.75,y+4.9,9.2,'bold',BLUE);
+      lines([name],x+12,y+4.1,10.1,'bold',NAVY);
+      lines(gl,x+12,y+9.15,10.1,'normal',INK,4.55);
+      markLine(x+12,y+height-1.2,x+w);
+      y+=height;
+    });
+    const producerNotice=wrap(
+      'This form may also be used when replacing an accessory or luminaire on an existing circuit. Carry out the appropriate inspection and testing whatever the extent of the work.',w-8,9.45);
+    const noteHeight=12+producerNotice.length*4.35;
+    if(y+4+noteHeight>bottom)throw new Error('Minor Works guidance does not fit the printable A4 page');
+    doc.setFillColor(...PALE);doc.roundedRect(x,y+4,w,noteHeight,1,1,'F');
+    lines(['For the person producing the certificate'],x+4,y+10.1,9.7,'bold',NAVY);
+    lines(producerNotice,x+4,y+15,9.45,'normal',INK,4.35);
   }
 
   // v1.9.6: EICR uses LANDSCAPE A4 on every page. Do not mix portrait
@@ -1502,7 +1684,7 @@
         doc.setTextColor(20,28,38);
       }
     }
-    if(!worksheet && cert.signatureApprovedAt && settings.reportSignature){
+    if(cert.type!=='minor' && !worksheet && cert.signatureApprovedAt && settings.reportSignature){
       const file=String(settings.reportSignature||'');
       const signed=/^data:image\/(png|jpeg);base64,/.exec(file);
       if(signed&&file.length<790000){

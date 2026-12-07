@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 
 const appText=readFileSync('public/certificates/app.js','utf8');
@@ -14,7 +15,7 @@ const schemas=appContext.window.__modelFormSchemas;
 const ctx=vm.createContext({console,TextEncoder,TextDecoder,Uint8Array,ArrayBuffer,atob,btoa,setTimeout,clearTimeout,
  navigator:{userAgent:'node'},document:{createElement:()=>({getContext:()=>({})})}});
 ctx.window=ctx;ctx.self=ctx;
-for(const file of ['vendor/jspdf.umd.min.js','vendor/jspdf.plugin.autotable.min.js','pdf-edit-map.js','iet-forms.js'])
+for(const file of ['vendor/jspdf.umd.min.js','vendor/jspdf.plugin.autotable.min.js','pdf-edit-map.js','vendor/minor-pdf-font.js','iet-forms.js'])
   vm.runInContext(readFileSync('public/certificates/'+file,'utf8'),ctx);
 
 function schemaFields(type){
@@ -59,7 +60,12 @@ test('Electrical blank models have required amendment and attachment fields',()=
 test('EIC and Minor Works blank and issued PDFs both append recipient guidance',()=>{
  for(const type of ['eic','minor']){
    for(const worksheet of [false,true]){
-     const {doc,text}=render(makeCert(type),worksheet);
+     const {doc,text:pdfCommands}=render(makeCert(type),worksheet);
+     // Minor Works uses an embedded Unicode font, so its encoded PDF text
+     // cannot be checked as a raw drawing-command string.
+     const text=type==='minor'
+       ? execFileSync('pdftotext',['-raw','-','-'],{input:Buffer.from(doc.output('arraybuffer')),encoding:'utf8'})
+       : pdfCommands;
      assert(text.includes('GUIDANCE FOR RECIPIENTS'),type+' guidance not appended');
      assert(text.includes('amended to'),type+' amendment declaration not rendered');
      assert(doc.getNumberOfPages()>=2,type+' must include recipient guidance');

@@ -37,6 +37,15 @@ adb install -r certificate-android/dist/update.apk
 run_test check
 adb shell am force-stop "$pkg"
 run_test reopened
+if [[ "${SPERIN_VERIFY_BACKUP_ROUND_TRIP:-0}" == 1 ]]; then
+  adb shell am force-stop "$pkg"
+  run_test recovery
+  adb shell am force-stop "$pkg"
+  run_test edited-reopened
+  adb shell am force-stop "$pkg"
+  run_test minor-delivery
+  adb shell am force-stop "$pkg"
+fi
 adb shell am instrument -w -e class uk.co.sperinservices.certificates.CertificateOrientationTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee certificate-android/dist/orientation-pdf-check.txt
 grep -F 'OK (1 test)' certificate-android/dist/orientation-pdf-check.txt
 # Exercise actual built-in PDF Open, asynchronous page rendering and navigation
