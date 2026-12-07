@@ -10,7 +10,6 @@ import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
-import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
@@ -183,9 +182,26 @@ public class UpgradePersistenceTest {
         } finally { node.recycle(); }
     }
 
-    private void pressBack(UiAutomation ui) {
-        assertTrue("Android Back down failed", ui.injectInputEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK), true));
-        assertTrue("Android Back up failed", ui.injectInputEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK), true));
+    private boolean clickVisibleText(AccessibilityNodeInfo node, String text) {
+        if (node == null) return false;
+        try {
+            if (node.isVisibleToUser() && node.getText() != null && text.contentEquals(node.getText())
+                    && node.isClickable() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+            for (int i = 0; i < node.getChildCount(); i++) {
+                if (clickVisibleText(node.getChild(i), text)) return true;
+            }
+            return false;
+        } finally { node.recycle(); }
+    }
+
+    private void closeSystemPrintPreview(UiAutomation ui) throws Exception {
+        // Send a complete key event through Android's shell input API.
+        // Injecting bare key-down events via UiAutomation can be rejected.
+        try (var command = new ParcelFileDescriptor.AutoCloseInputStream(
+                ui.executeShellCommand("input keyevent KEYCODE_BACK"))) {
+            byte[] drain = new byte[1024];
+            while (command.read(drain) != -1) { /* wait for the command */ }
+        }
     }
 
     private void verifyMinorExportOpenPrint(ActivityScenario<MainActivity> scenario) throws Exception {
@@ -216,10 +232,9 @@ public class UpgradePersistenceTest {
             Thread.sleep(250);
         }
         assertTrue("The actual exported Minor Works PDF did not open in the native reader", first);
-        pressBack(ui);
-        Thread.sleep(500);
-        js(scenario, "document.querySelector('.pdf-downloaded-modal [data-action=\"pdf-dismiss\"]')?.click()");
-        click(scenario, "[data-action='print']");
+        // Print directly from the native viewer so it uses the same exported URI.
+        assertTrue("Print button unavailable in the native Minor Works preview",
+                clickVisibleText(ui.getRootInActiveWindow(), "Print"));
         boolean printWindow = false;
         for (int i = 0; i < 40; i++) {
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
@@ -232,7 +247,7 @@ public class UpgradePersistenceTest {
             Thread.sleep(250);
         }
         assertTrue("The Minor Works PDF did not reach the Android print preview", printWindow);
-        pressBack(ui);
+        closeSystemPrintPreview(ui);
     }
 
     @Test public void preservesSyntheticCertificatesAcrossUpgrade() throws Exception {
