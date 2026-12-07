@@ -134,7 +134,7 @@ public class UpgradePersistenceTest {
         Uri selected = findDownload(app, "sperin-certificates-backup-%");
         assertNotNull("Native Backup did not publish to Downloads", selected);
         // Internal file can precede publication of the corresponding Downloads row.
-        JSONObject backup = new JSONObject(Files.readString(internal.toPath()));
+        JSONObject backup = new JSONObject(new String(Files.readAllBytes(internal.toPath()), java.nio.charset.StandardCharsets.UTF_8));
         assertEquals(2, backup.getInt("backupSchema"));
         assertEquals(9, backup.getJSONArray("certificates").length());
         assertEquals(PHOTO, backup.getJSONObject("jobPhotos").getString(PHOTO_ID));
