@@ -73,7 +73,7 @@ jobs:
           printf '%s' "$JKS" | base64 --decode > "$SPERIN_KEYSTORE_PATH"
           mkdir -p certificate-android/app/src/main/assets/certificates
           cp -a public/certificates/. certificate-android/app/src/main/assets/certificates/
-          gradle -p certificate-android :app:verifyPermanentSigner :app:assemblePermanent :app:assemblePermanentAndroidTest -PtestVariant=permanent -PreleaseVersionCode=224 --no-daemon
+          gradle -p certificate-android clean :app:verifyPermanentSigner :app:assemblePermanent :app:assemblePermanentAndroidTest -PtestVariant=permanent -PreleaseVersionCode=224 --no-daemon --stacktrace
           cp certificate-android/app/build/outputs/apk/permanent/app-permanent.apk certificate-android/dist/update.apk
       - name: Verify both APK certificates, exact package, version and bundled renderer
         run: |
