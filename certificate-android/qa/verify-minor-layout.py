@@ -139,7 +139,8 @@ def validate(out):
         else:
             assert not signatures, f"{pdf.name}: signature image embedded without approval"
         if name == "completed":
-            assert_has(body, ("AFDD BS (EN) N/A AFDD rating (A) N/A",), pdf)
+            assert_has(body, ("AFDD BS (EN): N/A AFDD rating (A): N/A", "DB reference no.: DB-DEMO-A",
+                              "Name: Avery Sample", "Circuit no.: 4"), pdf)
             assert_has(body, ("ZZ1 1ZZ", "ZZ2 2ZZ", "DB-DEMO-A", "0.19", "0.38", "0.54",
                               "26.2", "231", "278", "EXAMPLE TYPED SIGNATURE (NOT SIGNED)"), pdf)
             assert body.count("Avery Sample") == 1, "Name reproduced as signature"

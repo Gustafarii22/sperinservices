@@ -518,7 +518,8 @@
     const worksheet=!!opts.worksheet,f=cert.fields||{},x=11;
     const w=doc.internal.pageSize.getWidth()-2*x,bottom=282;
     const grid=[210,222,235], pad=1.5, lh=3.35;
-    const font='minor-sans';
+    const font='minor-sans', fieldSize=7.5, fieldGap=2.2;
+    const captionText=(text)=>text.endsWith(':')?text:text+':';
     const field=(label,key,extra={})=>({label,key,...extra});
     const data=(key)=>worksheet?'':f[key]??'';
     const dated=(label,key,extra={})=>field(label,key,{value:fmtDate(data(key)),...extra});
@@ -581,10 +582,10 @@
       lines(['ELECTRICAL CERTIFICATION'],brandX,17.5,6.5,'bold',GREY);
       doc.setDrawColor(...BLUE);doc.setLineWidth(.42);doc.line(x,19.5,x+w,19.5);
       lines(wrap(mainTitle,w,13.5,'bold'),x,25.7,13.5,'bold',NAVY);
-      const ml=wrap('Certificate No.:',25,7.2,'bold');
-      const rv=wrap(ref,98,8.4);
-      lines(ml,x,31,7.2,'bold',GREY);
-      lines(rv,x+25,31,8.4);
+      const ml=wrap('Certificate No.:',25,fieldSize,'bold');
+      const rv=wrap(ref,98,fieldSize);
+      lines(ml,x,31,fieldSize,'bold');
+      lines(rv,x+25,31,fieldSize);
       if(!ref) markLine(x+25,31.7,x+95);
       lines([schema.standard],x+w,31,8.3,'bold',NAVY,lh,true);
       let next=33+Math.max(1,rv.length)*lh;
@@ -623,15 +624,19 @@
       const source=entry.value!==undefined?entry.value:data(entry.key);
       const value=String(source??'');
       const usable=width-2*pad;
-      const lsize=entry.lsize||7.1,vsize=8.2;
-      paint(lsize,'bold');
-      const lw=entry.stacked?usable:Math.min(usable-12,entry.lw||doc.getTextWidth(entry.label)+2.15);
+      const caption=captionText(entry.label);
+      paint(fieldSize,'bold');
+      const ideal=doc.getTextWidth(caption)+fieldGap;
+      const preferred=entry.lw?Math.max(entry.lw,Math.min(ideal,entry.lw+4)):ideal;
+      const compact=entry.numeric||['circuitNo','ocpdType','rcdType','spdType'].includes(entry.key);
+      const answerMin=entry.tick?9.5:compact?8.5:12;
+      const lw=entry.stacked?usable:Math.min(usable-answerMin,preferred);
       const vw=entry.stacked?usable:usable-lw;
-      const ll=wrap(entry.label,lw-.45,lsize,'bold');
-      const vl=wrap(value,vw-(entry.tick?3.9:0),vsize);
+      const ll=wrap(caption,lw-(entry.stacked?0:fieldGap),fieldSize,'bold');
+      const vl=wrap(value,vw-(entry.tick?3.9:0),fieldSize);
       const startAt=entry.stacked?ll.length:0;
       const count=Math.max(ll.length,startAt+vl.length,entry.minLines||0)+(entry.image?4:0);
-      return {...entry,width,usable,lw,vw,lsize,vsize,ll,vl,startAt,count};
+      return {...entry,width,usable,lw,vw,ll,vl,startAt,count};
     };
     const row=(defs)=>{
       const fractions=defs.reduce((a,q)=>a+(q.fraction||1),0);
@@ -658,21 +663,21 @@
               const tx=cx+pad, ty=y+3.25;
               if(e.option&&at===0){
                 check(tx,ty-2.24,e.checked);
-                lines([e.option],tx+3.6,ty,6.9,'normal',INK);
+                lines([e.option],tx+3.6,ty,fieldSize);
               }else if(e.option){
                 // Options belong to the first fragment of their row.
               }else if(e.nl){
                 lines(e.nl.slice(at,end),tx,ty,e.ns,e.strong?'bold':'normal',GREY);
               }else{
-                lines(e.ll.slice(at,end),tx,ty,e.lsize,'bold',GREY);
+                lines(e.ll.slice(at,end),tx,ty,fieldSize,'bold');
                 if(at>0&&!e.stacked&&e.lw>27&&at>=e.ll.length&&at<e.vl.length){
-                  lines(wrap(e.label+' (cont.)',e.lw-.45,e.lsize,'bold').slice(0,end-at),tx,ty,e.lsize,'bold',GREY);
+                  lines(wrap(captionText(e.label+' (cont.)'),e.lw-fieldGap,fieldSize,'bold').slice(0,end-at),tx,ty,fieldSize,'bold');
                 }
                 const vx=tx+(e.stacked?0:e.lw), right=tx+e.usable;
                 for(let i=Math.max(at,e.startAt);i<Math.min(end,e.startAt+e.vl.length);i++){
                   const baseline=ty+(i-at)*lh;
                   if(e.tick&&i===e.startAt)check(vx,baseline-2.1,yes(e.vl[0],'Yes')||yes(e.vl[0],'✓'));
-                  lines([e.vl[i]],e.numeric?right:(vx+(e.tick?3.9:0)),baseline,e.vsize,'normal',INK,lh,e.numeric);
+                  lines([e.vl[i]],e.numeric?right:(vx+(e.tick?3.9:0)),baseline,fieldSize,'normal',INK,lh,e.numeric);
                 }
                 if(e.image&&end>=e.count&&at<=e.count-4){
                   const p=doc.getImageProperties(e.image.data);
@@ -732,9 +737,9 @@
     section('SECTION B: EARTHING AND BONDING ARRANGEMENTS (REG. 132.16)',[
       [field('System earthing arrangement','earthingArrangement',{value:earthingOptions.includes(earthing)?'':earthing,lw:46,fraction:2.82}),
         ...earthingOptions.map(name=>({option:name,checked:earthing===name,fraction:name.length>4?1.37:.68}))],
-      [n('Earth fault loop impedance at the DB supplying the final circuit: Zdb (Ω)','zdb',{lw:117,fraction:2.6}),
-       field('Adequate earthing conductor','earthingConductorAdequate',{tick:true,lw:43,fraction:1.25})],
-      [{...label('Main protective bonding to:'),fraction:1.45},{...bonding('Water','bondingWater'),fraction:.86},{...bonding('Gas','bondingGas'),fraction:.72},{...bonding('Oil','bondingOil'),fraction:.72},{...bonding('Structural steel','bondingSteel',['steel']),fraction:1.13},{...bonding('Other','bondingOther'),fraction:.8}],
+      [n('Earth fault loop impedance at the DB supplying the final circuit: Zdb (Ω)','zdb',{lw:118,fraction:2.6}),
+       field('Adequate earthing conductor','earthingConductorAdequate',{tick:true,lw:46,fraction:1.25})],
+      [{note:'Main protective bonding to:',strong:true,noteSize:fieldSize,fraction:1.45},{...bonding('Water','bondingWater'),fraction:.86},{...bonding('Gas','bondingGas'),fraction:.72},{...bonding('Oil','bondingOil'),fraction:.72},{...bonding('Structural steel','bondingSteel',['steel']),fraction:1.13},{...bonding('Other','bondingOther'),fraction:.8}],
       [field('Other (specify)','bondingOtherDetail',{value:bondOther,lw:29})]
     ]);
     section('SECTION C: CIRCUIT DETAILS',[
@@ -742,13 +747,13 @@
       [field('Circuit no.','circuitNo',{fraction:.55}),field('Circuit description','circuitDescription',{fraction:1.75}),field('Reference method*','referenceMethod',{fraction:.8})],
       [n('Live conductor csa (mm²)','liveCsa',{fraction:1}),n('CPC csa (mm²)','cpcCsa',{fraction:.73}),label('* BS 7671 Appendix 4, Table 4A2.')],
       [field('OCPD BS (EN)','ocpdBs',{fraction:1.32}),field('OCPD type','ocpdType',{fraction:.72}),n('OCPD rating (A)','ocpdRating',{fraction:.85}),n('Breaking capacity (kA)','breakingCapacity',{fraction:1.05})],
-      [field('RCD BS (EN)','rcdBs',{fraction:1.21}),field('RCD type','rcdType',{fraction:.71}),n('Rating (A)','rcdRating',{fraction:.68}),n('RCD IΔn (mA)','rcdIdn',{fraction:.83}),n('Rated delay (ms)','rcdDelay',{fraction:1.03})],
-      [field('AFDD BS (EN)','afddBs',{fraction:1.33}),n('AFDD rating (A)','afddRating',{fraction:.84}),field('SPD BS (EN)','spdBs',{fraction:1.3}),field('SPD type','spdType',{fraction:.67})]
+      [field('RCD BS (EN)','rcdBs',{fraction:1.14}),field('RCD type','rcdType',{fraction:.71}),n('Rating (A)','rcdRating',{fraction:.75}),n('RCD IΔn (mA)','rcdIdn',{fraction:.83}),n('Rated delay (ms)','rcdDelay',{fraction:1.03})],
+      [field('AFDD BS (EN)','afddBs',{fraction:1.23}),n('AFDD rating (A)','afddRating',{fraction:.98}),field('SPD BS (EN)','spdBs',{fraction:1.3}),field('SPD type','spdType',{fraction:.63})]
     ]);
     section('SECTION D: TEST RESULTS FOR THE ALTERED OR EXTENDED CIRCUIT (WHERE RELEVANT AND PRACTICABLE)',[
       [{note:'Protective conductor continuity',strong:true,fraction:1.27},n('(R1 + R2) (Ω)','r1r2'),n('or R2 (Ω)','r2')],
       [{note:'Ring final conductor continuity',strong:true,fraction:1.27},n('r1–r1 (Ω)','ringR1',{fraction:.67}),n('rn–rn (Ω)','ringRn',{fraction:.67}),n('r2–r2 (Ω)','ringR2',{fraction:.66})],
-      [{note:'Insulation resistance',strong:true,fraction:1.27},n('Test voltage (V)','irVoltage',{fraction:.67}),n('Live–Live (MΩ)','irLL',{fraction:.67}),n('Live–Earth (MΩ)','irLE',{fraction:.66})],
+      [{note:'Insulation resistance',strong:true,fraction:1.02},n('Test voltage (V)','irVoltage',{fraction:.75}),n('Live–Live (MΩ)','irLL',{fraction:.75}),n('Live–Earth (MΩ)','irLE',{fraction:.75})],
       [field('Polarity satisfactory','polarity',{fraction:.85}),n('Maximum measured earth fault loop impedance: Zs (Ω)','zs',{fraction:1.9,lw:82})],
       [n('RCD disconnection time at IΔn (ms)','rcdTime',{fraction:1.25}),field('RCD test button satisfactory','rcdButton',{fraction:1})],
       [field('AFDD test button satisfactory','afddButton',{fraction:1}),field('SPD functionality confirmed','spdFunction',{fraction:1})],
@@ -1706,3 +1711,4 @@
 
   window.SperinIetForms={build};
 })();
+

@@ -31,7 +31,7 @@ checks = [
 ]
 for label, section_index, minimum_gap in checks:
     matches = [(ymin, ymax) for word, ymin, ymax in words
-               if word == label and ymin < sections[section_index]]
+               if word.rstrip(":") == label and ymin < sections[section_index]]
     if not matches:
         raise AssertionError("Minor Works required item not printed: " + label)
     last = max(ymax for _, ymax in matches)
