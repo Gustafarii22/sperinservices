@@ -32,6 +32,10 @@ public class CertificateOrientationTest {
     }
     @Test public void certificateOnlyLandscapeAndActualPdfStayInsideSystemBars() throws Exception {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            // An upgraded installation can reopen its previously viewed record.
+            // Navigate using the actual Home control; do not reset the WebView or its data.
+            waitFor(scenario,"!!document.querySelector('[data-action=\"open-new\"],#speed-nav [data-speed=\"home\"]')");
+            js(scenario,"if(!document.querySelector('[data-action=\"open-new\"]'))document.querySelector('#speed-nav [data-speed=\"home\"]').click()");
             waitFor(scenario,"!!document.querySelector('[data-action=\"open-new\"]')");
             js(scenario,"document.querySelector('[data-action=\"open-new\"]').click()");
             js(scenario,"document.querySelector('[data-action=\"new\"][data-type=\"eic\"]').click()");
