@@ -13,24 +13,40 @@ assert 'SECTION K: OBSERVATIONS' in page4, 'Section K not on page 4'
 assert 'SECTION J: PARTICULARS OF INSTALLATION' not in page4, 'Section J leaked onto page 4'
 assert 'Earthelectroderesistance/impedance(Ohms)' in ''.join(page3.split()), 'Earth electrode field absent'
 assert 'N/A =' not in page3 and 'N/A =' not in page4, 'Invalid electrode formatting'
-for label in ('Item No.','Observations','Location','Classification code','Kitchen','Consumer unit'):
-    assert label in page4,(label,'observation column/entry absent')
-assert page4.index('Item No.') < page4.index('Observations') < page4.index('Location') < page4.index('Classification code'), 'Observation column order'
-assert 'CONT-2026-123' in ''.join(p.get_text() for p in doc), 'Actual instrument serial missing'
-assert 'AUGUSTINE SPERIN' in ''.join(p.get_text() for p in doc), 'Tester name not uppercase'
-assert 'augustine sperin' not in ''.join(p.get_text() for p in doc), 'Lowercase tester name leaked'
-# Section K footer text belongs at the bottom of page four, not on page five.
-assert 'Outcomes: Acceptable condition' in page4, 'Capitalised outcomes legend missing from Section K'
-assert 'C1, C2, C3 and FI coded inspection items are to be recorded in Section K.' in page4, 'Inspection code note missing from Section K'
-page5=doc[4].get_text()
-assert 'Outcomes: Acceptable condition' not in page5 and 'C1, C2, C3 and FI coded inspection items are to be recorded' not in page5, 'Section K legend remains incorrectly on page five'
+# Appendix 6 A4 uses three observation columns. Locations remain in
+# the full narrative, while C1/C2 and C3/FI belong to separate sheets.
+all_text=[p.get_text() for p in doc]
+first_inspection=next(i for i,text in enumerate(all_text) if 'CONDITION REPORT SCHEDULE OF INSPECTION' in text)
+k_pages=list(range(3,first_inspection))
+assert len(k_pages)>=2, 'C1/C2 and C3/FI require separate Section K pages'
+serious=[i for i in k_pages if 'C1 AND C2 OBSERVATIONS' in all_text[i]]
+advisory=[i for i in k_pages if 'C3 AND FI OBSERVATIONS' in all_text[i]]
+assert serious and advisory and max(serious)<min(advisory), 'Observation groups must be on distinct ordered pages'
+for index in serious+advisory:
+    body=all_text[index]
+    for label in ('Item No.','Observation(s), including schedule reference(s) where relevant','Classification code'):
+        assert label in body,(index+1,label,'observation column absent')
+    assert body.index('Item No.') < body.index('Observation(s)') < body.index('Classification code'), 'Observation column order'
+assert sum('C2 finding' in all_text[i] for i in serious)==1, 'Serious observation missing or duplicated'
+assert sum('C3 finding' in all_text[i] for i in advisory)==1, 'Advisory observation missing or duplicated'
+assert any('Location: Kitchen' in ' '.join(all_text[i].split()) for i in serious), 'Serious observation location lost'
+assert any('Location: Consumer unit' in ' '.join(all_text[i].split()) for i in advisory), 'Advisory observation location lost'
+assert all('C3 finding' not in all_text[i] for i in serious), 'C3 leaked onto C1/C2 page'
+assert all('C2 finding' not in all_text[i] for i in advisory), 'C2 leaked onto C3/FI page'
+assert 'CONT-2026-123' in ''.join(all_text), 'Actual instrument serial missing'
+assert 'AUGUSTINE SPERIN' in ''.join(all_text), 'Tester name not uppercase'
+assert 'augustine sperin' not in ''.join(all_text), 'Lowercase tester name leaked'
 def top_mm(page,phrase):
     matches=page.search_for(phrase)
     assert matches, (phrase,'not found')
     return matches[0].y0/MM
-for legend in ('Outcomes: Acceptable condition','C1, C2, C3 and FI coded inspection items'):
-    y=top_mm(doc[3],legend)
-    assert 176 <= y <= 197, (legend,'not in Section K bottom strip',y)
+for index in k_pages:
+    for legend in ('Outcomes: Acceptable condition','C1, C2, C3 and FI coded inspection items'):
+        y=top_mm(doc[index],legend)
+        assert 176 <= y <= 197, (index+1,legend,'not in Section K bottom strip',y)
+for text in all_text[first_inspection:]:
+    assert 'Outcomes: Acceptable condition' not in text and 'C1, C2, C3 and FI coded inspection items are to be recorded' not in text, 'Section K legend leaked onto inspection schedule'
+
 for number,page in enumerate(doc,1):
     text=page.get_text()
     if 'SCHEDULE OF CIRCUIT DETAILS' in text:

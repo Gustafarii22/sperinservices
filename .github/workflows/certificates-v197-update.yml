@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +43,7 @@ jobs:
           name: certificates-v197-verification
           path: certificate-android/qa-output/
   signing-audit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Inspect retained signing material metadata only
         env:
@@ -59,7 +59,7 @@ jobs:
   safe-preview-apk:
     name: Compile and inspect emulator-only QA APK
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

@@ -84,6 +84,15 @@ test('EICR blank and issued records include declarations, schedule reference and
    assert(text.includes('GUIDANCE FOR RECIPIENTS'),'EICR recipient guidance missing');
  }
 });
+test('EICR C1/C2 and C3/FI print on distinct sheets; worksheet never leaks saved observations',()=>{
+ const cert=makeCert('eicr',{tables:{observations:[{item:'1',observation:'SERIOUS-FICTIONAL-ENTRY',code:'C2',location:'Example kitchen'},{item:'2',observation:'ADVISORY-FICTIONAL-ENTRY',code:'FI',location:'Example hall'}]}});
+ const groups=render(cert,false).doc.internal.pages.filter(Array.isArray).map(x=>x.join('\n'));
+ const serious=groups.findIndex(s=>s.includes('SERIOUS-FICTIONAL-ENTRY'));
+ const advisory=groups.findIndex(s=>s.includes('ADVISORY-FICTIONAL-ENTRY'));
+ assert(serious>=0 && advisory>serious,'Observation classifications must have distinct ordered pages');
+ const blank=render(cert,true).text;
+ assert(!blank.includes('SERIOUS-FICTIONAL-ENTRY')&&!blank.includes('ADVISORY-FICTIONAL-ENTRY'),'Saved observations leaked onto blank worksheet');
+});
 test('Emergency lighting model has supporting-document references and independent signatures',()=>{
  const keys=schemaFields('emergency');
  for(const key of ['responsibleSignature','responsibleDate','designerSignature','installerSignature','verifierSignature',

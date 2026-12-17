@@ -43,6 +43,7 @@ const fixture = {
   number: "TEST-WORKFLOW",
   fields: {
     nominalVoltage: "230",
+    earthingArrangement: "TN-S",
     clientName: "QA only",
     inspectedBy: "EICR Inspector QA",
     inspectorSignature: "Inspector signed",

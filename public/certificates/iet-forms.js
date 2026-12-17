@@ -940,7 +940,7 @@
       y=doc.lastAutoTable.finalY+2.2;
     };
     // Report layout contract: A-I on pages 1-2, J alone on page 3,
-    // K alone on page 4; the inspection/circuit schedules follow afterward.
+    // K begins on page 4; C1/C2 and C3/FI have separate sheets, then the schedules.
     ['A','B','C','D','E','F','G','H','I'].forEach(writeSection);
     if(doc.getNumberOfPages()>2)throw new Error('EICR A-I exceed pages 1-2; cannot silently displace Section J');
     // Fill out the two-page declaration without adding unrelated sections.
@@ -950,11 +950,11 @@
     if(doc.getNumberOfPages()!==3)throw new Error('Section J exceeds its dedicated A4 page');
     fresh();  // page 4, Section K only.
     y=Math.max(y,32);
-    const observations=safeRows(cert.tables?.observations)
+    const observations=(worksheet?[]:safeRows(cert.tables?.observations))
       .map((row,index)=>({row,index}))
       .filter(({row})=>String(row.observation||'').trim()||String(row.code||'').trim()||String(row.location||'').trim());
     write(doc,'SECTION K: OBSERVATIONS',x,y,w,{size:9.3,bold:true});y+=7;
-    const observationsSelection=String(f.remedialActionStatus|| (observations.length?'The following observations are made':''));
+    const observationsSelection=worksheet?'':String(f.remedialActionStatus|| (observations.length?'The following observations are made':''));
     checkbox(doc,x,y,observationsSelection==='No remedial action is required','No remedial action is required',{fontSize:7.3,labelWidth:95});
     checkbox(doc,x+111,y,observationsSelection==='The following observations are made','The following observations are made',{fontSize:7.3,labelWidth:130});
     if(doc.__editRegions)doc.__editRegions.push({scope:'field',key:'remedialActionStatus',page:doc.internal.getCurrentPageInfo().pageNumber,x,y:y-4,width:w,height:6});
@@ -963,11 +963,15 @@
     y=write(doc,'Referring to the attached inspection and test schedules, subject to Section D extent and limitations: '+(worksheet?'':String(f.limitationsReference||'').trim()),x,y,w,{size:7.2,maxLines:12,lineHeight:4.3})+3;
     if(doc.__editRegions)doc.__editRegions.push({scope:'field',key:'limitationsReference',page:doc.internal.getCurrentPageInfo().pageNumber,x,y:limitationsY-3,width:w,height:y-limitationsY+3});
     y=write(doc,'NOTE: Photographic and/or thermographic images can be attached to support observations made in this Section.',x,y,w,{size:7.0,lineHeight:4.1})+5;
+    const firstObservationPage=doc.getCurrentPageInfo().pageNumber;
     for(const group of [
       {title:'C1 AND C2 OBSERVATIONS',codes:['C1','C2'],note:'C1: Danger present - immediate remedial action necessary. C2: Potentially dangerous - urgent remedial action necessary. These affect the overall assessment.'},
       {title:'C3 AND FI OBSERVATIONS',codes:['C3','FI'],note:'C3: Improvement recommended. FI: Further investigation advised. These are advisory and do not affect the overall assessment.'}
     ]){
-      if(y>164){fresh();y=Math.max(y,32);}
+      if(group.codes.includes('FI')){
+        fresh();y=Math.max(y,32);
+        write(doc,'SECTION K: OBSERVATIONS (CONTINUED)',x,y,w,{size:9.3,bold:true});y+=7;
+      }else if(y>126){fresh();y=Math.max(y,32);}
       const selected=observations.filter(({row})=>group.codes.includes(String(row.code||'').trim()) || (group.codes.includes('FI')&&!['C1','C2','C3','FI'].includes(String(row.code||'').trim())));
       // Keep enough ruled space for handwriting on a blank report. Empty rows
       // must never be assigned fabricated observation numbers or outcomes.
@@ -976,7 +980,7 @@
         pdfText([String(row.observation||'').trim(),row.location?'Location: '+row.location:'',row.scheduleRef?'Schedule ref: '+row.scheduleRef:''].filter(Boolean).join(' | ')),
         pdfText(String(row.code||'').trim())
       ]);
-      while(observationRows.length<3)observationRows.push(['','','']);
+      while(observationRows.length<(selected.length?3:6))observationRows.push(['','','']);
       doc.autoTable({
         startY:y,
         head:[[{content:group.title,colSpan:3,styles:{fontStyle:'bold',fillColor:PALE}}],
@@ -986,7 +990,7 @@
         body:observationRows.concat([[{content:group.note,colSpan:3,styles:{fontStyle:'italic',fontSize:7.0,minCellHeight:9}}]]),
         // Reserve the lower strip for the outcomes legend on Section K, page 4.
         // AutoTable must never flow into this strip.
-        margin:{left:x,right:10,top:32,bottom:40},tableWidth:w,theme:'grid',rowPageBreak:'avoid',pageBreak:'avoid',
+        margin:{left:x,right:10,top:32,bottom:40},tableWidth:w,theme:'grid',rowPageBreak:'avoid',pageBreak:'auto',
         styles:{fontSize:7.3,cellPadding:1.35,minCellHeight:8.3,lineColor:LINE,lineWidth:.12,textColor:INK,overflow:'linebreak'},
         headStyles:{fillColor:PALE,textColor:INK,lineColor:LINE,lineWidth:.12},
         columnStyles:{0:{cellWidth:27},1:{cellWidth:w-68},2:{cellWidth:41}},
@@ -1002,13 +1006,16 @@
       });
       y=doc.lastAutoTable.finalY+6;
     }
-    // These notes belong to Section K on page 4, NOT the inspection
-    // schedule that starts on page 5. Reserve space above the print footer.
-    doc.setPage(4);
+    // Give each Section K sheet its own legend; no inspection schedule carries it.
+    const lastObservationPage=doc.getNumberOfPages();
     const legendY=182;
     const outcomeLegend='Outcomes: Acceptable condition = Tick; Unacceptable = C1 or C2; Improvement = C3; Further investigation = FI; Not verified = N/V; Limitation = LIM; Not applicable = N/A.';
-    write(doc,outcomeLegend,x,legendY,w,{size:7.4,maxLines:2,lineHeight:4.4});
-    write(doc,'C1, C2, C3 and FI coded inspection items are to be recorded in Section K.',x,190,w,{size:7.4,maxLines:2});
+    for(let p=firstObservationPage;p<=lastObservationPage;p++){
+      doc.setPage(p);
+      write(doc,outcomeLegend,x,legendY,w,{size:7.4,maxLines:2,lineHeight:4.4});
+      write(doc,'C1, C2, C3 and FI coded inspection items are to be recorded in Section K.',x,190,w,{size:7.4,maxLines:2});
+    }
+    doc.setPage(lastObservationPage);
     renderEicrInspectionLandscape(doc,cert,schema,opts);
     renderCircuitSchedules(doc,cert,schema,opts);
     renderEicrRecipientGuidance(doc,cert,schema);

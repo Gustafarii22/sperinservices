@@ -199,6 +199,7 @@ jobs:
           Permanently signed Sperin Certificates v227 (2.2.7).
           Includes maximum permitted Zs verification in Minor Works, EIC/EICR,
           EV and AC solar records, with the v226 Minor Works print improvements preserved.
+          EICR Section K now has separate C1/C2 and C3/FI sheets; visual checks gate publication.
           Build ${GITHUB_RUN_ID}: all regression and certificate PDF tests,
           retained signer, real v225 to v226 to v227 in-place upgrade and reopening,
           portable backup recovery, Minor Works delivery and PDF navigation verified.

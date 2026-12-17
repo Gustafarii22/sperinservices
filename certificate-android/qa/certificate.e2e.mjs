@@ -1107,6 +1107,9 @@ console.log("FIXED_ORDER_VOICE_READBACK_PASS");
 
 await page.locator('[data-field="nominalVoltage"]').fill("230");
 await page.locator('[data-field="nominalVoltage"]').dispatchEvent("change");
+// A numerical automatic design limit requires a known TN supply.
+await page.locator('[data-field="earthingArrangement"]').fill("TN-S");
+await page.locator('[data-field="earthingArrangement"]').dispatchEvent("change");
 
 // Technical values remain as entered and a warning triangle explains a failure instead of changing it.
 await page.locator(".inline-circuit").first().locator('[data-action="circuit-open"]').click();

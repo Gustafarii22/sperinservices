@@ -206,6 +206,15 @@ jobs:
           node certificate-android/qa/minor-layout-fixtures.mjs
           python3 certificate-android/qa/verify-minor-layout.py certificate-android/qa-output/minor-layout
 
+      - name: Verify complete EICR A4 geometry and separate observation sheets
+        run: |
+          node tests/certificates-eicr-readable-layout-fixtures.mjs
+          python3 -m venv /tmp/sperin-eicr-qa-venv
+          /tmp/sperin-eicr-qa-venv/bin/pip install pymupdf==1.26.5
+          for pdf in certificate-android/qa-output/a4-readable/*.pdf; do
+            /tmp/sperin-eicr-qa-venv/bin/python certificate-android/qa/verify-eicr-a4-layout.py "$pdf"
+          done
+
       - name: Board workflow regressions
         run: |
           node certificate-android/qa/workflow.e2e.mjs
