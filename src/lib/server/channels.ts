@@ -17,7 +17,8 @@ export function extractUkPhone(text: string): string | null {
 
 export function smsDraft(name: string | null, job: string): string {
   const first = name?.split(/\s+/)[0];
-  return `Hi${first ? ` ${first}` : ''}, Augustine at Sperin Services here regarding your HaMuch enquiry: ${job.slice(0, 110)}. Please reply or email info@sperinservices.co.uk to discuss your quote. Thank you.`;
+  const title=job.replace(/\s+/g,' ').replace(/[^\x20-\x7E]/g,'').slice(0,62);
+  return `Hi${first ? ` ${first.slice(0,20)}` : ''}, Gus at Sperin Services about your HaMuch job: ${title}. Please reply to discuss a quote.`.slice(0,160);
 }
 
 export function canClaim(status: string, retry: boolean) {

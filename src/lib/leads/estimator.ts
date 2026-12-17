@@ -7,6 +7,10 @@ export type Category =
   | "sockets"
   | "doorbell"
   | "lighting"
+  | "extractor"
+  | "cooker"
+  | "fault"
+  | "thermostat"
   | "general";
 
 export type Estimate = {
@@ -28,6 +32,10 @@ export function classify(text: string): Category {
   if (/\beicr\b|condition report|periodic inspection|landlord (electrical )?certificate|electrical safety certificate/.test(t)) return "eicr";
   if (/\bev\b|electric (car|vehicle)|car charg|charging (my|the|a)? ?car|ev charg/.test(t)) return "ev_socket";
   if (/consumer unit|fuse ?box|fuseboard|rcbo|distribution board/.test(t)) return "consumer_unit";
+  if (/burnt|burned|scorch|short(?:ed|ing|s)?\b|sparking|tripping|flicker|electric shock|faulty|switch broke|broken switch/.test(t)) return "fault";
+  if (/extractor|extraction fan/.test(t)) return "extractor";
+  if (/\bcooker\b|\bhob\b|electric oven/.test(t)) return "cooker";
+  if (/thermostat|heating control/.test(t)) return "thermostat";
   if (/doorbell|door bell|chime|ring (video|bell)/.test(t)) return "doorbell";
   if (/socket|plug point|power point|double socket/.test(t)) return "sockets";
   if (/light|downlight|spotlight|pendant|fitting/.test(t)) return "lighting";
@@ -54,8 +62,8 @@ export function labour(hours: number, r: RateCard): number {
 }
 
 export function circuitCount(text: string): number | null {
-  const m = text.toLowerCase().match(/(\d{1,2})\s*(?:-|to)?\s*(?:\d{1,2}\s*)?(?:circuits?|ways?|way board)/);
-  return m?.[1] ? parseInt(m[1], 10) : null;
+  const m = text.toLowerCase().match(/(\d{1,2})(?:\s*(?:[-–]|to)\s*(\d{1,2}))?\s*(?:circuits?|ways?|way board)\b/);
+  return m?.[1] ? Math.max(Number(m[1]), Number(m[2] ?? m[1])) : null;
 }
 
 export function outOfHours(text: string) {
@@ -89,7 +97,7 @@ export function estimate(input: { scope: string; jobTitle: string }, r: RateCard
         kind = "fixed"; low = high = r.eicr7to10;
         lines.push({ label: "EICR 7–10 circuits", amount: gbp(r.eicr7to10) });
       } else {
-        low = r.eicrUpTo6; high = r.eicr7to10;
+        if (c !== null && c > 10) { kind = "assessment"; low = high = 0; } else { low = r.eicrUpTo6; high = r.eicr7to10; }
         lines.push({ label: "EICR up to 6 circuits", amount: gbp(r.eicrUpTo6) });
         lines.push({ label: "EICR 7–10 circuits", amount: gbp(r.eicr7to10) });
         if (c !== null && c > 10) flags.push("More than 10 circuits – price to confirm");
@@ -107,7 +115,7 @@ export function estimate(input: { scope: string; jobTitle: string }, r: RateCard
       else { low = r.cuUpTo6; high = r.cu7to10; questions.push("How many circuits are on the existing board? Please send a photo of the fuse box with the cover on and the meter/supply area."); }
       lines.push({ label: "RCBO + SPD consumer unit, up to 6 circuits", amount: gbp(r.cuUpTo6) });
       lines.push({ label: "RCBO + SPD consumer unit, 7–10 circuits", amount: gbp(r.cu7to10) });
-      kind = kind === "fixed" ? "fixed" : "range";
+      if (c !== null && c > 10) { kind = "assessment"; low = high = 0; flags.push("Over 10 circuits: survey and individual quotation required"); }
       notes.push("Includes the unit, RCBOs, surge protection, installation, testing and certification.");
       exclusions.push("Faults found on existing circuits during testing (quoted before any extra work).");
       exclusions.push("Earthing / main bonding upgrades if required.");
@@ -116,11 +124,10 @@ export function estimate(input: { scope: string; jobTitle: string }, r: RateCard
     }
     case "ev_socket": {
       kind = "assessment";
-      low = labour(4, r); high = r.dayRate;
-      lines.push({ label: "Labour (approx. 4 hours – 1 day)", amount: `${gbp(low)}–${gbp(high)}` });
+      low = 0; high = 0;
+      lines.push({ label: "Survey and installation price", amount: "To be confirmed after assessment" });
       lines.push({ label: "Materials (cable, outdoor socket, RCBO, fixings)", amount: "To confirm after photos" });
-      notes.push("Provisional range only – a dedicated outdoor circuit is usually needed for car charging.");
-      notes.push("A purpose-made EV charger is recommended for regular charging; a standard outdoor socket is only suitable for occasional slow charging.");
+      notes.push("The existing supply, earthing, circuit protection and charging requirements must be assessed before specifying or pricing the installation.");
       questions.push("Please send photos of the fuse box, the meter, and where you'd like the socket outside.");
       questions.push("Roughly how far is the socket position from the fuse box?");
       exclusions.push("Consumer unit upgrade if the existing board has no spare way or RCD protection.");
@@ -129,9 +136,10 @@ export function estimate(input: { scope: string; jobTitle: string }, r: RateCard
       break;
     }
     case "sockets": {
-      low = labour(2, r); high = labour(5, r);
-      const n = text.match(/(\d+)\s*(?:x\s*)?(?:new\s*)?(?:double\s*)?sockets?/i)?.[1];
-      lines.push({ label: `Labour${n ? ` for ${n} socket(s)` : ""} (approx. 2–5 hours)`, amount: `${gbp(low)}–${gbp(high)}` });
+      const n = text.match(/(\d+)\s*(?:x\s*)?(?:new\s*)?(?:extra\s*)?(?:double\s*)?sockets?/i)?.[1];
+      const count = Math.max(1,Number(n ?? 1));
+      low = labour(Math.max(2,count), r); high = labour(Math.max(5,count*2), r);
+      lines.push({ label: `Labour${n ? ` for ${n} socket(s)` : ""} (provisional)`, amount: `${gbp(low)}–${gbp(high)}` });
       lines.push({ label: "Materials (sockets, cable, back boxes)", amount: "To confirm" });
       notes.push("Range depends on whether sockets can be spurred from an existing circuit or need a new circuit.");
       questions.push("Are the walls solid brick or plasterboard, and is there an existing socket nearby?");
@@ -149,10 +157,46 @@ export function estimate(input: { scope: string; jobTitle: string }, r: RateCard
       break;
     }
     case "lighting": {
-      low = labour(1, r); high = labour(4, r);
-      lines.push({ label: "Labour (approx. 1–4 hours)", amount: `${gbp(low)}–${gbp(high)}` });
+      const qty = Math.max(1, Number(text.match(/(\d+)\s*(?:x\s*)?(?:living room\s*)?(?:lights?|light fittings?|downlights?|pendants?)/i)?.[1] ?? 1));
+      low = labour(Math.max(1,qty), r); high = labour(Math.max(2,qty*2), r);
+      lines.push({ label: "Labour (existing wiring, provisional)", amount: `${gbp(low)}–${gbp(high)}` });
       lines.push({ label: "Fittings and materials", amount: "To confirm" });
-      questions.push("How many lights, and is there loft access above?");
+      questions.push("Are the new fittings supplied, and are they replacing existing lights or requiring new wiring?");
+      break;
+    }
+    case "extractor": {
+      const replacement = /replac|existing|switch repair/i.test(text);
+      low = labour(1,r); high = labour(replacement ? 2 : 4,r);
+      lines.push({label:"Labour (provisional)",amount:`${gbp(low)}–${gbp(high)}`});
+      lines.push({label:"Fan, isolator, switch or ducting",amount:"Agreed separately if required"});
+      questions.push("Is there an existing fan and switch, or is new wiring/ducting needed? A photo of the existing fitting would help.");
+      exclusions.push("New ducting, drilling and making good are not included until assessed.");
+      break;
+    }
+    case "cooker": {
+      const disconnect = /disconnect|disconnection/i.test(text) && !/install|connect new/i.test(text);
+      low=labour(1,r); high=labour(disconnect ? 1 : 2,r);
+      lines.push({label:disconnect?"Labour to disconnect safely":"Labour for connection to a suitable existing supply",amount:low===high?gbp(low):`${gbp(low)}–${gbp(high)}`});
+      questions.push(disconnect?"Is it a freestanding cooker or built-in appliance?":"What is the appliance model/rating, and is there an existing cooker connection point? A photo would help.");
+      exclusions.push("New cable/circuit, supply upgrades and additional parts are subject to assessment and quoted separately.");
+      if (/new cable|need.*cable|with.*cable/i.test(text)) { kind="assessment"; low=high=0; flags.push("Cable and existing circuit suitability must be confirmed"); }
+      break;
+    }
+    case "thermostat": {
+      kind="assessment"; low=high=0;
+      lines.push({label:"First hour of electrical assessment",amount:gbp(r.firstHour)});
+      questions.push("Which boiler and thermostat models do you have, and are these replacing existing wired or wireless controls?");
+      exclusions.push("Gas appliance work is not included; any compatibility or additional parts must be confirmed.");
+      break;
+    }
+    case "fault": {
+      kind="assessment"; low=high=0;
+      lines.push({label:"Initial fault finding (first hour)",amount:gbp(r.firstHour)});
+      lines.push({label:"Further fault finding",amount:`${gbp(r.furtherHour)} per hour`});
+      notes.push("Do not continue using damaged, overheating or repeatedly tripping electrical equipment until it has been checked.");
+      questions.push("Can you describe what happens, which circuit or equipment is affected, and whether any visible damage or burning is present?");
+      exclusions.push("Repair and replacement parts are quoted separately after the cause is identified.");
+      flags.push("Fault diagnosis required; no fixed repair price yet");
       break;
     }
     default: {
@@ -171,7 +215,8 @@ export function estimate(input: { scope: string; jobTitle: string }, r: RateCard
   notes.push(`Prices are ${vat}. Travel within ~${r.travelIncludedMinutes} minutes of ${r.baseOutward.split(" ")[0]} is included.`);
 
   const summary =
-    kind === "fixed" ? `${gbp(low)} fixed price`
+    kind === "assessment" ? (category === "fault" || category === "general" ? `${gbp(r.firstHour)} first hour – repair assessed separately` : "Assessment required – price to confirm")
+    : kind === "fixed" ? `${gbp(low)} fixed price`
     : high > 0 ? `${gbp(low)}–${gbp(high)}${materials === "tbc" ? " + materials" : ""} (provisional)`
     : "Hourly rates – price after photos/assessment";
 

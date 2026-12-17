@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { analyseText, analyse } from "@/lib/leads/analyse";
+import { parseHaMuchNotification } from "@/lib/leads/parser";
 import { mergeRates } from "@/lib/leads/rates";
 import { SAMPLE_LEADS } from "@/lib/leads/samples";
 import { idempotencyKey } from "@/lib/server/send-guard";
@@ -103,11 +104,16 @@ export const recomputeLead = createServerFn({ method: "POST" })
     const { rates } = await loadRates(context);
     const { data: l, error } = await context.supabase.from("leads").select("*").eq("id", data.id).single();
     if (error) throw new Error(error.message);
-    const a = analyse({ jobTitle: l.job_title, customerName: l.customer_name, customerEmail: l.customer_email, customerPhone: l.customer_phone, postcode: l.postcode, scope: l.scope }, rates);
-    await context.supabase.from("leads").update({
+    const {data:previous,error:previousError}=await context.supabase.from("outbound_messages").select("id").eq("lead_id",l.id).limit(1);
+    if(previousError||previous?.length)throw new Error("Approved quotes cannot be rebuilt");
+    const recovered=parseHaMuchNotification(l.raw_excerpt || "");
+    const a = analyse({ jobTitle: recovered?.jobTitle || l.job_title, customerName: l.customer_name, customerEmail: l.customer_email, customerPhone: l.customer_phone, postcode: l.postcode, scope: recovered?.scope || l.scope }, rates);
+    const {error:updateError}=await context.supabase.from("leads").update({
+      job_title:a.parsed.jobTitle,scope:a.parsed.scope,
       category: a.estimate.category, suitability: a.suitability, travel_note: a.travelNote, estimate: a.estimate as never,
       reply_subject: a.reply.subject, reply_body: a.reply.body,
     }).eq("id", data.id);
+    if(updateError)throw new Error(updateError.message);
     await audit(context, "lead_recomputed", data.id);
     return { ok: true };
   });
@@ -167,7 +173,8 @@ export const getWorkspace = createServerFn({ method: 'POST' }).middleware([requi
     if (leads.error || sent.error || channels.error) throw new Error('Unable to load private workspace');
     const { messagingConfig, missingConfig } = await import('@/lib/server/providers.server');
     const config = messagingConfig();
-    return { leads: leads.data ?? [], sent: sent.data ?? [], channels: channels.data ?? [], gmailMissing: missingConfig('gmail', config), smsMissing: missingConfig('sms', config), smsDrafts: Object.fromEntries((leads.data ?? []).map(l => [l.id, smsDraft(l.customer_name, l.job_title)])) };
+    const displayLeads=(leads.data??[]).map(l=>{const recovered=parseHaMuchNotification(l.raw_excerpt||"");return recovered?{...l,job_title:recovered.jobTitle,scope:recovered.scope}:l;});
+    return { leads: displayLeads, sent: sent.data ?? [], channels: channels.data ?? [], gmailMissing: missingConfig('gmail', config), smsMissing: missingConfig('sms', config), smsDrafts: Object.fromEntries(displayLeads.map(l => [l.id, smsDraft(l.customer_name, l.job_title)])) };
   });
 
 export const getConnectionStatus = createServerFn({ method: "POST" })

@@ -19,6 +19,7 @@ export function htmlToText(html: string): string {
   return html
     .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<(p|div)\b[^>]*>/gi, "\n")
     .replace(/<\/(p|div|tr|li|h\d)>/gi, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/g, " ")
@@ -27,6 +28,8 @@ export function htmlToText(html: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&quot;/g, '"')
+    .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c >= 32 && c <= 0x10ffff ? String.fromCodePoint(c) : " "; })
+    .replace(/&rsquo;|&#x2019;/gi, "’")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -62,7 +65,9 @@ export function normalisePostcode(raw: string | null | undefined): string | null
 }
 
 export function parseLeadEmail(input: { subject?: string; text: string }): ParsedLead {
-  const text = input.text.replace(/\r/g, "");
+  const text = (/<(?:div|p|br|font|html|body|a)\b/i.test(input.text) ? htmlToText(input.text) : input.text).replace(/\r/g, "");
+  const actual = parseHaMuchNotification(text, input.subject);
+  if (actual) return actual;
   const subject = input.subject ?? "";
 
   let jobTitle =
@@ -117,4 +122,29 @@ export function checkLeadSource(from: string, subject: string, text: string, own
   if (fromHamuch) return { ok: true as const, via: "hamuch" as const };
   if (fromOwner && mentionsHamuch) return { ok: true as const, via: "forward" as const };
   return { ok: false as const, reason: "unexpected_sender" };
+}
+/** HaMuch's real notification has an unlabelled customer/postcode and contact block. */
+export function parseHaMuchNotification(text: string, subject?: string): ParsedLead | null {
+  const clean = (/<(?:div|p|br|font|html|body|a)\b/i.test(text) ? htmlToText(text) : text).replace(/\r/g, "");
+  const header = clean.match(/^\s*New job:\s*([^\n]+?),\s*([A-Z]{1,2}\d[A-Z\d]?(?:\s*\d[A-Z]{2})?)\s*$/im);
+  if (!header) return null;
+  const following = clean.slice((header.index ?? 0) + header[0].length);
+  const lines = following.split("\n").map(l=>l.trim()).filter(Boolean);
+  let phone: string | null = null, email: string | null = null;
+  let start = 0;
+  for (;start < lines.length;start++) {
+    const line = lines[start];
+    if (!line) continue;
+    if (/^(?:email\s*:\s*)?[\w.+%-]+@[\w.-]+\.[a-z]{2,}$/i.test(line)) { const e = line.match(EMAIL_RE)?.[0]?.toLowerCase(); if(e && !/(?:hamuch\.com|sperinservices\.co\.uk)$/.test(e)) email = e; continue; }
+    if (/^(?:phone\s*:\s*)?\+?[\d ()-]{10,20}$/.test(line)) { phone = extractUkPhone(line); continue; }
+    if (/^(?:not provided|no email|no phone|email unavailable|n\/a)$/i.test(line)) continue;
+    break;
+  }
+  const scope = lines.slice(start).join("\n").split(/(?:I['’]d like a quote please\.?|Interested in this job\?|Click to exchange details|^Regards\s*$)/im)[0]?.trim().replace(/https?:\/\/\S+/g, "").trim() ?? "";
+  if (!scope || !/I['’]d like a quote please|Interested in this job/i.test(following)) return null;
+  const candidate = (subject ?? "").replace(/^(?:fwd?|re):\s*/i,"").replace(/\.{3,}$|…$/, "").trim();
+  // Use the actual job scope rather than a customer heading or truncated email subject.
+  const title = scope.replace(/\s+/g," ").split(/(?<=[.!?])\s/)[0] ?? scope;
+  const usefulSubject = candidate && !/^new job:|^hamuch|^electrical enquiry$/i.test(candidate) && candidate.length >= 12 && scope.toLowerCase().includes(candidate.toLowerCase()) ? candidate : "";
+  return {jobTitle:(title.length<=110 ? title : usefulSubject || title.slice(0,107).replace(/\s+\S*$/,"")+"…"),customerName:header[1]?.trim().slice(0,80) || null,postcode:normalisePostcode(header[2]),scope:scope.slice(0,12000),customerEmail:email,customerPhone:phone};
 }

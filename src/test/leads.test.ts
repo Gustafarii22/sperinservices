@@ -130,3 +130,9 @@ describe("send guards", () => {
     expect(checkSend(payload, { ...lead, status: "approved_sent" }, [], k).ok).toBe(false);
   });
 });
+
+describe("actual notification format",()=>{
+  it("separates customer header, telephone and email from full job scope",()=>{const a=parseLeadEmail({subject:"Install extractor fan...",text:'<div>New job: <font color="#77B82A">Alex Example, B67 5AA</font><p><font>07700900123<br>alex@example.com</font></p><p><a href="https://example.com/track"><font color="black">Install extractor fan in the bathroom.<br>This is replacing an existing fan.<br><b>I&#39;d like a quote please.</b></font></a></p><p>Interested in this job?</p></div>'});expect(a.customerName).toBe("Alex Example");expect(a.postcode).toBe("B67 5AA");expect(a.customerEmail).toBe("alex@example.com");expect(a.scope).toContain("replacing an existing fan");expect(a.scope).not.toContain("Interested in this job");expect(a.jobTitle).not.toContain("Alex");});
+  it("requires assessment for burnt plugs and over ten circuits",()=>{expect(estimate({jobTitle:"Burnt plug",scope:"Heater plug burnt"},R).kind).toBe("assessment");expect(estimate({jobTitle:"EICR",scope:"10-14 circuits"},R).kind).toBe("assessment");expect(estimate({jobTitle:"Consumer unit",scope:"12 circuits"},R).kind).toBe("assessment");});
+  it("gives cooker and extractor estimates with conditional materials",()=>{expect(classify("cooker disconnection")).toBe("cooker");expect(classify("extractor fan switch repair")).toBe("extractor");expect(estimate({jobTitle:"Cooker",scope:"Need a new cable"},R).kind).toBe("assessment");});
+});

@@ -22,7 +22,7 @@ export function analyse(parsed: ParsedLead, r: RateCard): Analysis {
     ? "not_electrical"
     : travel.band === "supplement" ? "outside_area"
     : est.kind === "assessment" || travel.band === "check" ? "review" : "suitable";
-  const missing = !parsed.postcode || parsed.scope.trim().length < 15 || !parsed.customerEmail;
+  const missing = !parsed.postcode || parsed.scope.trim().length < 10 || !parsed.customerEmail;
   return {
     parsed,
     estimate: est,

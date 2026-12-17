@@ -1,29 +1,19 @@
 import type { Estimate } from "./estimator";
 import type { RateCard } from "./rates";
-
-export function draftReply(
-  lead: { customerName: string | null; jobTitle: string },
-  est: Estimate,
-  r: RateCard,
-): { subject: string; body: string } {
+export function draftReply(lead: { customerName: string | null; jobTitle: string }, est: Estimate, r: RateCard): { subject: string; body: string } {
   const first = lead.customerName?.split(/\s+/)[0];
-  const greet = first ? `Hi ${first},` : "Hi,";
-  const job = lead.jobTitle || "your electrical job";
-  const parts: string[] = [greet, "", `Thanks for your enquiry on HaMuch about ${job.toLowerCase()}.`];
-
-  if (est.kind === "fixed") {
-    parts.push("", `I can do this for ${est.summary.replace(" fixed price", "")} (fixed price, ${r.vatRegistered ? "plus VAT" : "no VAT"}).`);
-  } else if (est.kind === "range" && est.high > 0) {
-    parts.push("", `From what you've described, I'd expect this to be around ${est.summary.replace(" (provisional)", "")}. I'll confirm a fixed price once I've seen a couple of photos.`);
-  } else {
-    parts.push("", "To give you an accurate price rather than a guess, I'd need a little more information first.");
-  }
-
-  if (est.notes.length) parts.push("", ...est.notes.slice(0, 2));
-  if (est.exclusions.length) parts.push("", "Not included: " + est.exclusions.join(" "));
-  if (est.questions.length) parts.push("", ...est.questions.map((q) => `• ${q}`));
-  if (est.flags.some((f) => /evening|weekend/i.test(f))) parts.push("", "Evening and weekend work is possible at a different rate, which I'll confirm with you.");
-  parts.push("", "I'm fully qualified and all work is tested and certified. Happy to answer any questions.", "", "Kind regards,", r.ownerSignature);
-
-  return { subject: `Re: ${job} – quote from Sperin Services`, body: parts.join("\n") };
+  const job = (lead.jobTitle || "your electrical work").replace(/[\r\n]+/g," ").trim();
+  const lines = [first ? `Hi ${first},` : "Hi,", "", `Thanks for your HaMuch enquiry regarding ${job.charAt(0).toLowerCase()+job.slice(1).replace(/[.]$/,"")}.`];
+  if(est.kind==="fixed") lines.push("",`Based on the details provided, the price is ${est.summary.replace(" fixed price","")}, subject to confirming the existing installation and scope.`);
+  else if(est.kind==="range") lines.push("",`My provisional estimate is ${est.summary.replace(" (provisional)","")}, subject to confirming the scope and existing installation.`);
+  else lines.push("","I can help assess this. I would need to confirm the details before quoting the completed work.");
+  if(est.lines.length) lines.push("",...est.lines.map(x=>`• ${x.label}: ${x.amount}`));
+  lines.push("",r.vatRegistered?"Prices exclude VAT unless stated otherwise.":"There is no VAT charged.");
+  const notes=est.notes.filter(n=>!/prices are|travel within/i.test(n));if(notes.length) lines.push("",...notes);
+  if(est.exclusions.length) lines.push("","Not included until agreed:",...est.exclusions.map(x=>`• ${x}`));
+  if(est.flags.some(x=>/travel|outside/i.test(x))) lines.push("","Travel costs to your location will be confirmed before booking.");
+  if(est.flags.some(x=>/evening|weekend/i.test(x))) lines.push("","Any out-of-hours charge will be agreed separately.");
+  if(est.questions.length) lines.push("","To confirm the price, could you please let me know:",...est.questions.map(x=>`• ${x}`));
+  lines.push("","Once I have those details, I can confirm the price and discuss availability.","","Kind regards,","Augustine Sperin","Sperin Services","07817 360 156","info@sperinservices.co.uk","sperinservices.co.uk");
+  return {subject:`Re: ${job.slice(0,220)} – Sperin Services`,body:lines.join("\n")};
 }

@@ -1,7 +1,7 @@
 name: HaMuch verification
 on:
   push:
-    branches: [hamuch-standalone-migration]
+    branches: [hamuch-standalone-migration, hamuch-job-review-dec17]
   workflow_dispatch:
 permissions:
   contents: read
