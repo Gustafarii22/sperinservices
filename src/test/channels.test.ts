@@ -5,13 +5,16 @@ import { sendGmail, sendSms } from '@/lib/server/providers.server';
 const config = { gmailClientId: 'mock-client', gmailClientSecret: 'mock-secret', gmailRefreshToken: 'mock-refresh', twilioAccountSid: 'AC' + 'a'.repeat(32), smsFrom: '+441213450000', callbackUrl: 'https://example.com/api/public/twilio-status', twilioAuthToken: 'mock-token' };
 describe('approved multichannel sends (mocked only)', () => {
   it('normalizes UK mobiles and rejects landlines, missing and personal numbers', () => {
-    expect(ukMobile('07700 900123')).toBe('+447700900123');
-    expect(ukMobile('0044 7700 900123')).toBe('+447700900123');
-    expect(ukMobile('+44 (0)7700 900123')).toBe('+447700900123');
+    // The Ofcom drama range is intentionally unallocated; do not loosen validation to accept it.
+    expect(ukMobile('07700 900123')).toBeNull();
+    // Google's libphonenumber GB mobile example; no actual provider is contacted in this test.
+    expect(ukMobile('07400 123456')).toBe('+447400123456');
+    expect(ukMobile('0044 7400 123456')).toBe('+447400123456');
+    expect(ukMobile('+44 (0)7400 123456')).toBe('+447400123456');
     expect(ukMobile('0121 345 6789')).toBeNull();
     expect(ukMobile('07000 123456')).toBeNull();
     expect(ukMobile(null)).toBeNull();
-    expect(extractUkPhone('Mobile: 07700-900123')).toBe('+447700900123');
+    expect(extractUkPhone('Mobile: 07400-123456')).toBe('+447400123456');
   });
   it('claims only pending initially and only failed on explicit retry', () => {
     expect(canClaim('pending', false)).toBe(true);
