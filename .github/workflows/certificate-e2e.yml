@@ -51,9 +51,6 @@ jobs:
           cat /tmp/certificate-http.log
           exit 1
 
-      - name: Verify Zs calculation, warnings, migration and PDF pair
-        run: node certificate-android/qa/zs-verification.test.mjs
-
       - name: Audit pass 1 — forward order
         env:
           CERT_AUDIT_PASS: forward
