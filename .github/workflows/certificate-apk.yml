@@ -1,7 +1,7 @@
 name: Verify permanent Sperin Certificates release candidate
 on:
   push:
-    branches: [fix/certificates-v197-data-safe-ux, fix/certificates-a4-true-size-print-20261106, fix/certificates-model-form-completeness-20261114]
+    branches: [fix/certificates-zs-v225, fix/certificates-v197-data-safe-ux, fix/certificates-a4-true-size-print-20261106, fix/certificates-model-form-completeness-20261114]
     paths:
       - '.github/workflows/certificate-apk.yml'
       - 'public/certificates/**'
@@ -21,7 +21,7 @@ on:
       first_version_code:
         description: 'Unused version code (upgrade proof uses this + 1)'
         required: true
-        default: '222'
+        default: '224'
 permissions:
   contents: read
 concurrency:
@@ -71,7 +71,7 @@ jobs:
           gradle -p certificate-android :app:verifyPermanentSigner --no-daemon
       - name: Bundle exact source and build first permanent candidate
         env:
-          FIRST: ${{ inputs.first_version_code || '222' }}
+          FIRST: ${{ inputs.first_version_code || '224' }}
         run: |
           set -euo pipefail
           [[ "$FIRST" =~ ^[0-9]+$ ]] && test "$FIRST" -gt 200
@@ -81,7 +81,7 @@ jobs:
           cp certificate-android/app/build/outputs/apk/permanent/app-permanent.apk certificate-android/dist/first.apk
       - name: Restore retained key again and build a later version
         env:
-          FIRST: ${{ inputs.first_version_code || '222' }}
+          FIRST: ${{ inputs.first_version_code || '224' }}
           JKS: ${{ secrets.SPERIN_PERMANENT_JKS_BASE64 }}
         run: |
           set -euo pipefail
@@ -97,6 +97,16 @@ jobs:
             "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$apk.package.txt"
             grep -F "name='uk.co.sperinservices.certificates.stable.permanent'" "$apk.package.txt"
           done
+      - name: Verify the exact previously published v223 APK for the data-retention test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sperin-v223"
+          gh release download certificates-v223-verified -R Gustafarii22/sperinservices --pattern 'Sperin-Certificates-v223-Verified.apk' --pattern 'release-SHA256SUMS.txt' --dir "$RUNNER_TEMP/sperin-v223"
+          (cd "$RUNNER_TEMP/sperin-v223" && sha256sum --check release-SHA256SUMS.txt)
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/sperin-v223/Sperin-Certificates-v223-Verified.apk" | grep -Fi "$(cat certificate-android/signing/permanent.sha256)"
+          cp "$RUNNER_TEMP/sperin-v223/Sperin-Certificates-v223-Verified.apk" "$RUNNER_TEMP/sperin-v223-baseline.apk"
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -127,7 +137,7 @@ jobs:
   # certificate E2E suite, retained signer, install/upgrade/reopen and PDF Open.
   publish_verified_apk:
     needs: candidate
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/fix/certificates-v197-data-safe-ux' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/fix/certificates-zs-v225' }}
     environment: certificates-production
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -158,8 +168,8 @@ jobs:
           code="$(sed -nE "s/.*versionCode='([0-9]+)'.*/\\1/p" update.apk.package.txt | head -1)"
           [[ "$code" =~ ^[0-9]+$ ]]
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          if (( code <= 221 )); then
-            echo 'v221 or earlier already has a separately verified GitHub release; skip duplicate'
+          if (( code <= 223 )); then
+            echo 'v223 or earlier already has a separately verified GitHub release; skip duplicate'
             echo "publish=no" >> "$GITHUB_OUTPUT"
           else
             echo "publish=yes" >> "$GITHUB_OUTPUT"
@@ -181,7 +191,9 @@ jobs:
             exit 1
           fi
           cat > release-notes.txt <<EOF
-          Permanently signed Sperin Certificates v${CODE}. Download the attached APK
+          Permanently signed Sperin Certificates v${CODE}. Maximum permitted Zs
+          verification added to Minor Works, EV and solar records; EIC and EICR
+          comparison warnings improved. Download the attached APK
           directly from GitHub instead of using a temporary ChatGPT Library file.
           Verification: build ${GITHUB_RUN_ID}, complete regression, Android signing
           key, in-place upgrade, certificate preservation, PDF Open/navigation.

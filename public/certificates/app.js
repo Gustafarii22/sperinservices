@@ -5,7 +5,7 @@
   const SETTINGS_KEY = 'sperin-certificates-settings-v1';
   const PRE_RESTORE_KEY = 'sperin-certificates-pre-restore-v1';
   const VIEW_KEY = 'sperin-certificates-view-v1';
-  const VERSION = '1.9.9-dev';
+  const VERSION = '1.9.10';
   const EDIT_MODE_KEY = 'sperin-certificates-edit-mode-v196';
   let editMode = 'quick';
   let lastRequestedOrientation = '';
@@ -107,7 +107,7 @@
     'nominalVoltage','frequency','ipf','ze','maximumDemand','supplyDeviceRating',
     'earthingConductorCsa','bondingConductorCsa','bondingCsa','mainSwitchRating','mainSwitchCurrent','mainSwitchVoltage','mainSwitchDeviceSetting','mainSwitchBreaking','mainRcdBreaking','mainRcdIdn','mainRcdDelay','mainRcdTime',
     'zdb','dbIpf','points','liveCsa','cpcCsa','ocpdRating','breakingCapacity','maxZs','rcdIdn','rcdRating',
-    'r1','rn','r2','r1r2','r2only','irVoltage','irLL','irLE','zs','rcdTime',
+    'r1','rn','r2','r1r2','r2only','irVoltage','irLL','irLE','zs','acZs','rcdTime',
     'ringR1','ringRn','ringR2','rcdDelay','afddRating'
   ]);
   const INTEGER_INPUT_KEYS = new Set(['circuitNo','points','irVoltage']);
@@ -655,12 +655,22 @@
     restoreScroll(y);
   }
 
+  // Do not interpret free-text placeholders, negative values or partial numeric strings as readings.
+  function zsNumber(value) {
+    const raw=String(value??'').trim().replace(/\s*(?:Ω|ohms?)$/i,'').trim();
+    if(!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(raw)) return NaN;
+    return Number(raw.replace(',','.'));
+  }
+
   function calculateMaxZs(row, cert) {
     const curve=String(row?.ocpdType||'').trim().toUpperCase();
     const factor={B:5,C:10,D:20}[curve];
-    const rating=parseFloat(row?.ocpdRating);
+    const rating=zsNumber(row?.ocpdRating);
     const standard=String(row?.ocpdBs||'');
-    if(!factor || !Number.isFinite(rating) || rating<=0 || !/60898|61009/.test(standard)) return '';
+    if(!factor || !Number.isFinite(rating) || rating<=0 || !/^(?:BS\s*EN\s*)?(?:60898-1|61009-1)$/i.test(standard.trim())) return '';
+    const earthing=String(cert?.fields?.earthingArrangement||'').trim();
+    if((earthing && !/^TN-/i.test(earthing)) || String(cert?.fields?.supplyACDC||'').toUpperCase()==='DC') return '';
+    if(cert?.type==='minor' && !/^TN-/i.test(earthing)) return '';
     const voltage=String(cert?.fields?.nominalVoltage??'').trim();
     if(!/^(?:\d+(?:\.\d+)?)(?:\s*\/\s*\d+(?:\.\d+)?)?$/.test(voltage)) return '';
     const values=voltage.split('/').map(Number);
@@ -670,12 +680,31 @@
     return zs>=10 ? zs.toFixed(1) : zs.toFixed(2);
   }
 
+
   function recalculateCircuitZs(cert,index,force=false) {
     const row=cert?.tables?.circuits?.[index]; if(!row) return;
     if(force) row.maxZsManual=false;
     if(row.maxZsManual || (!force && String(row.maxZs||'').trim())) return;
     const calc=calculateMaxZs(row,cert);
     row.maxZs=calc||'';
+  }
+
+  const ZS_DEVICE_KEYS=['ocpdBs','ocpdType','ocpdRating'];
+  const ZS_SUPPLY_KEYS=['nominalVoltage','earthingArrangement','supplyACDC'];
+  function updateZsField(cert,key,previous){
+    const f=cert.fields;
+    if(String(previous??'')===String(f[key]??'')) return;
+    if(cert.type==='minor'){
+      if(key==='maxZs') f.maxZsManual=true;
+      else if([...ZS_DEVICE_KEYS,...ZS_SUPPLY_KEYS].includes(key)){
+        f.maxZsManual=false;
+        f.maxZs=calculateMaxZs(f,cert);
+        const input=document.querySelector('[data-field="maxZs"], [data-cv-scope="field"][data-cv-key="maxZs"]');
+        if(input && getCurrent()===cert) input.value=f.maxZs;
+      }
+    }else if(ZS_SUPPLY_KEYS.includes(key) && ['eic','eicr'].includes(cert.type)){
+      (cert.tables.circuits||[]).forEach((_,i)=>recalculateCircuitZs(cert,i,true));
+    }
   }
 
   function singleSignatoryMode(cert) {
@@ -834,6 +863,13 @@
       }
       if(f.testerMft===undefined) f.testerMft=Boolean(f.instrumentMft);
       ['testerLowOhm','testerInsulation','testerLoop','testerRcd','testerEarth','testerVoltage'].forEach(k=>{if(f[k]===undefined)f[k]=false;});
+    }
+    // Legacy drafts may already contain enough verified device data to calculate
+    // a missing limit. Never overwrite a saved limit or re-certify completed work.
+    if(cert.status==='Draft'){
+      if(cert.type==='minor'&&!cert.fields.maxZsManual&&!String(cert.fields.maxZs||'').trim())
+        cert.fields.maxZs=calculateMaxZs(cert.fields,cert);
+      if(['eic','eicr'].includes(cert.type))(cert.tables.circuits||[]).forEach((_,i)=>recalculateCircuitZs(cert,i));
     }
     return cert;
   }
@@ -1095,7 +1131,7 @@
       sections: [
         section('A · Description of the minor works', [f('certificateNo', 'Certificate number'), f('clientName', 'Client details', 'text', { span: 'full' }), f('completionDate', 'Date minor works completed', 'date'), f('standardAmendedTo', 'BS 7671 amended to (date)', 'date'), f('installationPostcode', 'Installation postcode'), f('installationAddress', 'Installation location/address', 'textarea', { span: 'full' }), f('description', 'Description of minor works', 'textarea', { span: 'full' }), f('departures', 'Departures from BS 7671', 'textarea', { span: 'full' }), f('permittedExceptions', 'Permitted exceptions / risk assessment details', 'textarea', { span: 'full' }), select('riskAssessmentAttached', 'Risk assessment attached', OPTIONS.yesNoNA), f('existingDefects', 'Comments / defects observed in existing installation', 'textarea', { span: 'full' })]),
         section('B · Earthing & bonding adequacy', [select('earthingArrangement', 'System earthing arrangement', OPTIONS.earthing), f('zdb', 'Earth fault loop impedance at DB Zdb (Ω)'), select('earthingConductorAdequate', 'Adequate earthing conductor present', OPTIONS.yesNoNA), select('bondingWater', 'Main bonding: water', OPTIONS.yesNoNA), select('bondingGas', 'Main bonding: gas', OPTIONS.yesNoNA), select('bondingOil', 'Main bonding: oil', OPTIONS.yesNoNA), select('bondingSteel', 'Main bonding: structural steel', OPTIONS.yesNoNA), select('bondingOther', 'Main bonding: other', OPTIONS.yesNoNA), f('bondingOtherDetail', 'Other bonding conductor (specify)')]),
-        section('C · Circuit details', [f('dbReference', 'DB reference no.'), f('dbLocationType', 'DB location and type'), f('circuitNo', 'Circuit no.'), f('circuitDescription', 'Circuit description'), select('referenceMethod', 'Reference method', OPTIONS.refMethod), f('liveCsa', 'Live conductor csa (mm²)'), f('cpcCsa', 'CPC csa (mm²)'), select('ocpdBs', 'OCPD BS (EN)', OPTIONS.ocpdBs), select('ocpdType', 'OCPD type', OPTIONS.ocpdType), select('ocpdRating', 'OCPD rating (A)', OPTIONS.ocpdRating), select('breakingCapacity', 'Breaking capacity (kA)', OPTIONS.breakingCapacity), f('rcdBs', 'RCD BS (EN)'), select('rcdType', 'RCD type', OPTIONS.rcdType), f('rcdRating', 'RCD rating (A)'), f('rcdIdn', 'RCD IΔn (mA)'), f('rcdDelay', 'RCD time delay (ms)'), f('afddBs', 'AFDD BS (EN)'), f('afddRating', 'AFDD rating (A)'), f('spdBs', 'SPD BS (EN)'), f('spdType', 'SPD type')]),
+        section('C · Circuit details', [f('dbReference', 'DB reference no.'), f('dbLocationType', 'DB location and type'), f('circuitNo', 'Circuit no.'), f('circuitDescription', 'Circuit description'), select('referenceMethod', 'Reference method', OPTIONS.refMethod), f('liveCsa', 'Live conductor csa (mm²)'), f('cpcCsa', 'CPC csa (mm²)'), select('ocpdBs', 'OCPD BS (EN)', OPTIONS.ocpdBs), select('ocpdType', 'OCPD type', OPTIONS.ocpdType), select('ocpdRating', 'OCPD rating (A)', OPTIONS.ocpdRating), select('breakingCapacity', 'Breaking capacity (kA)', OPTIONS.breakingCapacity), select('nominalVoltage', 'Nominal voltage to earth U0 (V) — Zs check', ['110','230','240','Other']), f('maxZs', 'Maximum permitted Zs (Ω) — verification aid'), f('rcdBs', 'RCD BS (EN)'), select('rcdType', 'RCD type', OPTIONS.rcdType), f('rcdRating', 'RCD rating (A)'), f('rcdIdn', 'RCD IΔn (mA)'), f('rcdDelay', 'RCD time delay (ms)'), f('afddBs', 'AFDD BS (EN)'), f('afddRating', 'AFDD rating (A)'), f('spdBs', 'SPD BS (EN)'), f('spdType', 'SPD type')]),
         section('D · Test results', [f('r1r2', 'Protective conductor continuity R1+R2 (Ω)'), f('r2', 'Protective conductor continuity R2 (Ω)'), f('ringR1', 'Ring r1-r1 (Ω)'), f('ringRn', 'Ring rn-rn (Ω)'), f('ringR2', 'Ring r2-r2 (Ω)'), f('irVoltage', 'Insulation resistance test voltage (V)'), f('irLL', 'Insulation resistance Live-Live (MΩ)'), f('irLE', 'Insulation resistance Live-Earth (MΩ)'), select('polarity', 'Polarity satisfactory', OPTIONS.yesNoNA), f('zs', 'Maximum measured Zs (Ω)'), f('rcdTime', 'RCD disconnection time at IΔn (ms)'), select('rcdButton', 'RCD test button satisfactory', OPTIONS.yesNoNA), select('afddButton', 'AFDD test button satisfactory', OPTIONS.yesNoNA), select('spdFunction', 'SPD functionality confirmed', OPTIONS.yesNoNA)]),
         section('E · Declaration', [f('engineerName', 'Name'), f('forOnBehalfOf', 'For/on behalf of'), f('address', 'Address', 'textarea'), f('position', 'Position'), f('signature', 'Signature / typed name'), f('declarationDate', 'Date', 'date')])
       ]
@@ -1206,7 +1242,7 @@
           f('dno','DNO'),f('mpan','MPAN or supply reference'),
           select('dnoStatus','DNO notification / application',['','Notification required','Prior approval required','Approved','Not applicable','To check']),
           f('dnoReference','DNO approval / notification reference'),f('dnoDate','DNO response / notification date','date'),
-          f('r1r2','Measured R1+R2 (Ω)'),f('zs','Measured Zs (Ω)'),f('ir','Insulation resistance (MΩ)'),
+          f('r1r2','Measured R1+R2 (Ω)'),f('maxZs','Maximum permitted Zs (Ω) — verification aid'),f('zs','Measured Zs (Ω)'),f('ir','Insulation resistance (MΩ)'),
           select('polarity','Polarity confirmed',OPTIONS.yesNoNA),
           f('rcdTime','RCD measured operating time (ms)'),
           select('penTest','Open-PEN protection / earthing function tested',OPTIONS.yesNoNA),
@@ -1253,7 +1289,7 @@
           {key:'remarks',label:'Conditions / test conditions / notes'}
         ],[{ref:'PV1'}]),
         section('AC commissioning, checks and handover',[
-          f('acZs','AC Zs (Ω)'),f('acInsulation','AC insulation resistance (MΩ)'),
+          f('maxZs','Maximum permitted AC Zs (Ω) — verification aid'),f('acZs','AC Zs (Ω)'),f('acInsulation','AC insulation resistance (MΩ)'),
           f('acRcd','RCD type / test'),f('inverterStart','Inverter start-up / generation checks'),
           f('shutdown','Shutdown / isolation / disconnection checks'),f('monitoring','Generation monitoring / metering verification'),
           f('testInstrument','Test instrument(s), serial and calibration'),
@@ -1601,7 +1637,17 @@
     nativeBackupTimer=setTimeout(flushNativeAutoBackup,1800);
   }
 
+  function refreshZsChecks(){
+    const cert=getCurrent();if(!cert)return;
+    const banner=document.querySelector('.validation-banner');
+    if(banner)banner.outerHTML=validationBanner(cert);
+    document.querySelectorAll('[data-zs-check]').forEach(el=>{
+      const i=el.dataset.zsCheck==='minor'?null:Number(el.dataset.zsCheck);
+      el.textContent=zsCheckText(cert,i);
+    });
+  }
   function saveNow() {
+    refreshZsChecks();
     clearTimeout(autosaveTimer);
     persist();
     scheduleNativeAutoBackup();
@@ -1791,6 +1837,7 @@
   }
 
   function scheduleAutosave() {
+    refreshZsChecks();
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(() => {
       persist();
@@ -1812,7 +1859,7 @@
     document.body.dataset.entryMode=(view.page==='form'&&editMode==='certificate')?'certificate':'quick';
     try {
       root.innerHTML = `<div class="shell">${view.page==='form'&&editMode==='certificate'?'':topbar()}${view.page === 'home' ? homeView() : view.page === 'new' ? newCertificateListView() : view.page === 'emergency-types' ? emergencyTypeListView() : view.page === 'library' ? certificateLibraryView() : formView()}${view.page==='form'&&editMode!=='certificate'?editorDock():''}</div>`;
-      requestAnimationFrame(()=>{ try { decorateVoiceUI(); } catch(err) { console.error('Voice UI decoration failed',err); } if(editMode==='certificate'&&view.page==='form')window.SperinCertificateView?.attachGestures?.(); });
+      requestAnimationFrame(()=>{ try { decorateVoiceUI(); } catch(err) { console.error('Voice UI decoration failed',err); } if(editMode==='certificate'&&view.page==='form')window.SperinCertificateView?.attachGestures?.();refreshZsChecks(); });
     } catch(err) {
       console.error('Certificate render failed',err);
       view = { page: 'home', currentId: null, circuitIndex:null, circuitStep:'details' };
@@ -1838,7 +1885,20 @@
     window.SperinConsumerScan.open({getCert:()=>cert,commit:(next)=>{
       pushEditHistory('Apply consumer unit scan');
       const old=clone(cert);
-      try{Object.assign(cert,next);if(cert.type!=='minor'){sortCircuitsByNumber(cert);syncPrimaryBoardLegacyFields(cert);}saveNow();}
+      try{
+        Object.assign(cert,next);
+        if(cert.type==='minor'){
+          if(ZS_DEVICE_KEYS.some(k=>String(old.fields[k]??'')!==String(cert.fields[k]??''))){
+            cert.fields.maxZsManual=false;cert.fields.maxZs=calculateMaxZs(cert.fields,cert);
+          }
+        }else{
+          (cert.tables.circuits||[]).forEach((r,i)=>{
+            const previous=(old.tables.circuits||[]).find(c=>c.id===r.id);
+            if(!previous||ZS_DEVICE_KEYS.some(k=>String(previous[k]??'')!==String(r[k]??'')))recalculateCircuitZs(cert,i,true);
+          });
+          sortCircuitsByNumber(cert);syncPrimaryBoardLegacyFields(cert);
+        }
+        saveNow();}
       catch(err){Object.keys(cert).forEach(k=>delete cert[k]);Object.assign(cert,old);throw err;}
       render();toast('Added to certificate ✓');
     }},ref);
@@ -2080,8 +2140,13 @@
     else if (field.type === 'textarea') control = `<textarea ${attrs} placeholder="${esc(field.placeholder || '')}">${esc(value)}</textarea>`;
     else if (field.type === 'select') control = NUMERIC_INPUT_KEYS.has(field.key)||['ocpdBs','ocpdType','supplyDeviceBs','earthElectrodeLocation','earthElectrodeResistance'].includes(field.key) ? comboControl(attrs,field,value) : `<select ${attrs}><option value="">Select…</option>${(field.options || []).map(o => `<option value="${esc(o)}" ${String(value) === String(o) ? 'selected' : ''}>${esc(refMethodOption(o,field.key))}</option>`).join('')}</select>`;
     else control = `<input ${attrs} type="${field.type || 'text'}"${field.type==='date'?'':inputModeAttrs(field.key)} value="${esc(value)}" placeholder="${esc(field.placeholder || '')}" />`;
+    const zsHint=cert.type==='minor' && field.key==='maxZs'
+      ? '<div class="meta auto-zs-note">Calculated OCPD design limit for supported B/C/D devices on confirmed TN supplies. Enter a verified limit manually for other devices or methods.</div>'
+      : ['minor','ev','solar'].includes(cert.type) && ['zs','acZs'].includes(field.key)
+        ? '<div class="meta" data-zs-check="minor">'+esc(zsCheckText(cert,null))+'</div>'
+        : '';
     const postcodeButton=POSTCODE_TARGETS[field.key] ? `<button class="btn postcode-find" type="button" data-action="postcode-find" data-postcode-key="${esc(field.key)}">Find address</button>` : '';
-    return `<div class="field ${span}"><label>${esc(field.label)}</label><div class="voice-control">${control}<button class="voice-mic" type="button" data-action="voice-one" aria-label="Speak answer for ${esc(field.label)}">🎙 <span>Speak</span></button>${postcodeButton}</div>${['refMethod','referenceMethod'].includes(field.key)?refMethodHelp(value):''}</div>`;
+    return `<div class="field ${span}"><label>${esc(field.label)}</label><div class="voice-control">${control}<button class="voice-mic" type="button" data-action="voice-one" aria-label="Speak answer for ${esc(field.label)}">🎙 <span>Speak</span></button>${postcodeButton}</div>${['refMethod','referenceMethod'].includes(field.key)?refMethodHelp(value):''}${zsHint}</div>`;
   }
 
   function boardControl(boardIndex,key,label,value,options=null,extra=''){
@@ -2229,8 +2294,8 @@
       control=`<input ${attrs}${inputModeAttrs(field.key)} value="${esc(value??'')}"/>`;
     }
     const extra=field.suffix==='zs'
-      ? '<div class="meta auto-zs-note">Design limit from BS, curve, rating and voltage. Manual override available.</div>'
-      : '';
+      ? '<div class="meta auto-zs-note">Calculated OCPD design limit. Enter a verified limit manually for other devices or methods; record alternative source in test remarks.</div>'
+      : field.key==='zs' ? '<div class="meta" data-zs-check="'+index+'">'+esc(zsCheckText(cert,index))+'</div>' : '';
     const auto=cert.autoMeta?.['circuit:'+index+':'+field.key] ? `<button class="auto-derived-badge" type="button" data-action="auto-info" data-index="${index}" data-key="${esc(field.key)}">Auto</button>` : '';
     return `<div class="field ${field.span==='full'?'full':''}"><label>${esc(field.label)} ${auto}</label><div class="voice-control">${control}<button class="voice-mic" type="button" data-action="voice-one" aria-label="Speak answer for ${esc(field.label)}">🎙 <span>Speak</span></button>${warningButton(cert,index,field.key)}</div>${field.key==='refMethod'?refMethodHelp(value):''}${extra}</div>`;
   }
@@ -2688,6 +2753,7 @@
     {s:'OCPD',l:'Protective device',k:'ocpdBs',t:'circuits',a:['protective device standard','protective device','ocpd']},
     {s:'CURVE',l:'Curve',k:'ocpdType',t:'circuits',a:['breaker curve','curve']},
     {s:'RATING',l:'Rating',k:'ocpdRating',t:'circuits',a:['device rating','breaker rating','rating']},
+    {s:'MAXZS',l:'Maximum permitted Zs',k:'maxZs',t:'circuits',a:['maximum permitted z s','maximum permitted zs','max zs']},
     {s:'RCDTYPE',l:'RCD type',k:'rcdType',t:'circuits',a:['r c d type','rcd type']},
     {s:'IDN',l:'IΔn',k:'rcdIdn',t:'circuits',a:['i delta n','rcd milliamps']},
     {s:'IRV',l:'Insulation test voltage',k:'irVoltage',t:'tests',a:['insulation test voltage','test voltage']},
@@ -2769,7 +2835,7 @@
       const map={a1:'A1',aone:'A1',a2:'A2',atwo:'A2',b:'B',bee:'B',c:'C',see:'C',d1:'D1',done:'D1',d2:'D2',dtwo:'D2',e:'E',f:'F',g:'G','100':'100','101':'101','102':'102','103':'103'};
       if(map[compact])return {ok:true,value:map[compact]};
     }
-    if(d.key==='polarity'){if(/^(tick|pass|passed|yes|correct)$/.test(n))return {ok:true,value:'Pass'};if(/^(fail|failed|no|incorrect)$/.test(n))return {ok:true,value:'Fail'};}if(d.key==='ocpdType'){const m=n.match(/\btype\s+([bcd])\b/)||n.match(/\b([bcd])\b/);if(m)return {ok:true,value:m[1].toUpperCase()};}if(d.key==='rcdType'){const m=n.match(/\btype\s+(ac|a|f|b)\b/);if(m)return {ok:true,value:m[1].toUpperCase()};}if(['points','liveCsa','cpcCsa','ocpdRating','rcdIdn','irVoltage','irLL','irLE','r1r2','r2only','zs','rcdTime','zdb','ipf'].includes(d.key)){const num=spokenNumber(text),direct=text.match(/-?\d+(?:\.\d+)?/);if(num!==null)return {ok:true,value:num};if(direct)return {ok:true,value:direct[0]};}return {ok:true,value:text};}
+    if(d.key==='polarity'){if(/^(tick|pass|passed|yes|correct)$/.test(n))return {ok:true,value:'Pass'};if(/^(fail|failed|no|incorrect)$/.test(n))return {ok:true,value:'Fail'};}if(d.key==='ocpdType'){const m=n.match(/\btype\s+([bcd])\b/)||n.match(/\b([bcd])\b/);if(m)return {ok:true,value:m[1].toUpperCase()};}if(d.key==='rcdType'){const m=n.match(/\btype\s+(ac|a|f|b)\b/);if(m)return {ok:true,value:m[1].toUpperCase()};}if(['points','liveCsa','cpcCsa','ocpdRating','rcdIdn','irVoltage','irLL','irLE','r1r2','r2only','zs','maxZs','rcdTime','zdb','ipf'].includes(d.key)){const num=spokenNumber(text),direct=text.match(/-?\d+(?:\.\d+)?/);if(num!==null)return {ok:true,value:num};if(direct)return {ok:true,value:direct[0]};}return {ok:true,value:text};}
   function setSiteValue(cert,d,raw){if(d.kind==='cable')return parseCableSpec(cert,d.row,raw);if(d.kind==='installation'){const r=cert.tables.circuits[d.row]||(cert.tables.circuits[d.row]={});r.installMethod=String(raw||'').trim().replace(/[;,]+$/,'').replace(/\.(?=\s*$)/,'');const x=inferRef(r.installMethod);if(x.v&&!r.refMethod){r.refMethod=x.v;markAuto(cert,'circuit:'+d.row+':refMethod','Reference Method '+x.v+' inferred from "'+String(raw).trim()+'". Confirm actual installation conditions.');}return true;}const p=coerceSite(d,raw);if(!p.ok)return false;if(p.skip)return true;rapidSetValue(cert,d,p.value);return true;}
 
   function sheetHeader(doc,p,no,type){const w=doc.internal.pageSize.getWidth(),h=doc.internal.pageSize.getHeight();doc.setFillColor(7,17,31);doc.rect(0,0,w,22,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('SPERIN CERTIFICATES · SITE SHEET',14,9);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.text('SPERIN SHEET '+p.id+' | PAGE '+no+' | '+type,14,16);doc.text('PLAN '+planSummary(p),w-14,16,{align:'right'});doc.setFillColor(0);[[4,4],[w-8,4],[4,h-8],[w-8,h-8]].forEach(q=>doc.rect(q[0],q[1],4,4,'F'));doc.setTextColor(20,28,38);}
@@ -2896,9 +2962,30 @@
   function parseScannedPage(data){const full=String(data?.fullText||''),id=(full.match(/SPERIN\s+SHEET\s+([A-Z0-9-]+)/i)||[])[1];if(id&&id!==siteScanState.plan.id){siteScanState.errors.push('Wrong sheet '+id);alert('This page belongs to '+id+', not '+siteScanState.plan.id+'. Nothing was applied.');return;}const pn=pageNoFromText(full),lines=Array.isArray(data?.lines)?data.lines:[],ds=(siteScanState.plan.descriptors||[]);ds.forEach(d=>{const x=extractOcrValue(d,lines,data),row={...d,value:x.value,confidence:x.confidence,accepted:x.confidence==='high',page:pn||d.page||null},old=siteScanState.results.find(r=>r.code===d.code);if(old){if(old.confidence!=='high'||row.confidence==='high')Object.assign(old,row);}else siteScanState.results.push(row);});siteScanState.results.sort((a,b)=>(a.page||0)-(b.page||0)||String(a.code).localeCompare(String(b.code)));}
   function applyScanResults(){if(!siteScanState)return;let applied=0,skipped=0;siteScanState.results.forEach(r=>{const v=String(r.value||'').trim();if(!v||(r.confidence!=='high'&&!r.accepted)){skipped++;return;}if(setSiteValue(siteScanState.cert,r,v))applied++;else skipped++;});saveNow();const id=siteScanState.cert.id;document.querySelector('.sheet-scan-backdrop')?.remove();siteScanState=null;openCertificate(id);toast(applied+' scanned values applied; '+skipped+' left for review');}
 
+  function zsComparison(cert,index){
+    const minor=index===null, row=minor?cert.fields:(cert.tables?.circuits?.[index]||{}),
+      test=minor?cert.fields:(cert.tables?.tests?.[index]||{});
+    const measured=cert.type==='solar'?test.acZs:test.zs;
+    const z=zsNumber(measured),max=zsNumber(row.maxZs);
+    const source='BS 7671 ADS / IET temperature-correction guidance';
+    if(!String(measured??'').trim())return {text:'Enter measured Zs to compare with the permitted limit.'};
+    if(!Number.isFinite(z)||z<=0)return {title:'Zs not numerically verified',note:'Review the recorded reading or documented limitation; no numerical comparison has been established.',source};
+    if(!Number.isFinite(max)||max<=0)return {title:'No maximum Zs to verify against',note:'Record a valid maximum permitted Zs for the actual protective device and ADS method before assessing the measured value.',source};
+    if(z>max)return {title:'Zs exceeds configured maximum',note:'Measured Zs '+z+' Ω exceeds permitted '+max+' Ω. Check the device, ADS method and measurement; the reading will not be altered.',source};
+    const auto=calculateMaxZs(row,cert);
+    if(!row.maxZsManual && auto && String(row.maxZs)===auto && z>max*0.8)
+      return {title:'Zs needs temperature-correction review',note:'Measured '+z+' Ω is above 80% of the calculated '+max+' Ω design limit. Verify using the appropriate temperature correction; this is not an automatic failure.',source};
+    return {text:'Measured '+z+' Ω / permitted '+max+' Ω. Not above the recorded limit; verify temperature correction and ADS criteria as applicable.'};
+  }
+
+  function zsCheckText(cert,index){
+    const result=zsComparison(cert,index);
+    return result.title?'⚠ '+result.title+' — '+result.note:result.text;
+  }
+
   function warningForCircuit(cert,index,key){
     const row=cert.tables?.circuits?.[index]||{},test=cert.tables?.tests?.[index]||{},out=[],add=(keys,title,note,source)=>{if(keys.includes(key))out.push({title,note,source});};
-    const z=parseFloat(test.zs),max=parseFloat(row.maxZs);if(Number.isFinite(z)&&Number.isFinite(max)&&z>max)add(['zs','maxZs'],'Zs exceeds configured maximum','Measured Zs '+z+' Ω is greater than the current maximum '+max+' Ω for the recorded protective-device data. Check the measurement and device details; the app will not alter the result.','BS 7671 ADS / maximum Zs check');
+    const comparison=zsComparison(cert,index);if(comparison.title)add(comparison.title.startsWith('No maximum')?['maxZs']:['zs','maxZs'],comparison.title,comparison.note,comparison.source);
     for(const k of ['irLL','irLE']){const v=parseFloat(test[k]),volts=parseFloat(test.irVoltage);if(Number.isFinite(v)&&Number.isFinite(volts)){const limit=volts>=500?1:(volts===250?1:null);if(limit!==null&&v<limit)add([k,'irVoltage'],'Insulation resistance needs checking',v+' MΩ is below 1 MΩ at '+volts+' V. At 250 V, 0.5 MΩ is the Table 64 minimum for SELV/PELV, while a reduced 250 V test used because connected equipment cannot be disconnected still requires at least 1 MΩ. Confirm which test condition applies.','BS 7671 Table 64 / IET inspection & testing guidance');}}
     const rt=parseFloat(test.rcdTime);if(Number.isFinite(rt)&&rt>300)add(['rcdTime'],'RCD operating time needs checking',rt+' ms exceeds the 300 ms maximum used for the general non-delay RCD check. Verify whether a time-delayed device and different criteria apply.','BS 7671 Regs 643.7.1 / 643.8 guidance');if(['Fail','No','✕'].includes(String(test.polarity||'')))add(['polarity'],'Polarity test failed','Polarity is recorded as Fail. Check and rectify the circuit before issue.','BS 7671 verification of polarity');
     if(['Fail','No','✕'].includes(String(test.rcdButton||'')))add(['rcdButton'],'RCD functional test failed','The RCD test-button result is recorded as Fail. Check the protective device before issue.','BS 7671 RCD functional testing');
@@ -2907,12 +2994,12 @@
     const ref=inferRef(row.installMethod||'');if(ref.c==='high'&&row.refMethod&&row.refMethod!==ref.v)add(['installMethod','refMethod'],'Reference method mismatch','"'+row.installMethod+'" maps to Reference Method '+ref.v+' in the app’s high-confidence phrases, but '+row.refMethod+' is recorded. Confirm the actual installation conditions.','BS 7671 Appendix 4 reference-method logic');else if(ref.c==='check'&&!row.refMethod)add(['installMethod','refMethod'],'Reference method not safely determined',ref.why,'BS 7671 Appendix 4');
     return out;
   }
-  function validationWarnings(cert){const list=[];(cert?.tables?.circuits||[]).forEach((r,i)=>{const seen=new Set();['zs','maxZs','irLL','irLE','irVoltage','rcdTime','polarity','rcdButton','afddButton','liveCsa','cpcCsa','wiringType','installMethod','refMethod'].forEach(k=>warningForCircuit(cert,i,k).forEach(w=>{const sig=i+'|'+w.title;if(!seen.has(sig)){seen.add(sig);list.push({...w,scope:'circuit',index:i,key:k,boardRef:r.boardRef||'DB1',circuitNo:r.circuitNo??String(i+1)});}}));});if(cert?.type==='eic')(cert.tables?.eicInspection||[]).forEach((r,i)=>{if(String(r.outcome||'')==='✕')list.push({scope:'table',index:i,key:'outcome',title:'EIC inspection item not satisfactory',note:'Inspection item '+(r.item||i+1)+' is marked not satisfactory. Review and rectify before issue.',source:'BS 7671 initial verification workflow'});});
+  function validationWarnings(cert){const list=[];if(['minor','ev','solar'].includes(cert?.type)){const check=zsComparison(cert,null);if(check.title)list.push({...check,scope:'field',key:check.title.startsWith('No maximum')?'maxZs':cert.type==='solar'?'acZs':'zs'});}(cert?.tables?.circuits||[]).forEach((r,i)=>{const seen=new Set();['zs','maxZs','irLL','irLE','irVoltage','rcdTime','polarity','rcdButton','afddButton','liveCsa','cpcCsa','wiringType','installMethod','refMethod'].forEach(k=>warningForCircuit(cert,i,k).forEach(w=>{const sig=i+'|'+w.title;if(!seen.has(sig)){seen.add(sig);list.push({...w,scope:'circuit',index:i,key:k,boardRef:r.boardRef||'DB1',circuitNo:r.circuitNo??String(i+1)});}}));});if(cert?.type==='eic')(cert.tables?.eicInspection||[]).forEach((r,i)=>{if(String(r.outcome||'')==='✕')list.push({scope:'table',index:i,key:'outcome',title:'EIC inspection item not satisfactory',note:'Inspection item '+(r.item||i+1)+' is marked not satisfactory. Review and rectify before issue.',source:'BS 7671 initial verification workflow'});});
     if(cert?.type==='eicr')(cert.tables?.eicrInspection||[]).forEach((r,i)=>{if(['C1','C2','FI'].includes(String(r.outcome||'')))list.push({scope:'table',index:i,key:'outcome',title:'EICR item requires attention',note:'Inspection item '+(r.item||i+1)+' is recorded '+r.outcome+'. Ensure the observation and classification are complete before issue.',source:'EICR classification workflow'});});return list;}
   // Review the stored model, including deferred fields inside closed/lazy sections.
   // Empty optional inputs are deliberately not treated as regulatory failures.
   function certificateReview(cert){
-    const items=validationWarnings(cert).map(w=>({...w,key:w.scope==='circuit'?'circuit:'+(['zs','irLL','irLE','irVoltage','rcdTime','polarity','rcdButton','afddButton'].includes(w.key)?'tests':'details')+':'+w.index+':'+w.key:undefined,title:(w.scope==='circuit'?w.boardRef+' · Circuit '+w.circuitNo+' · ':'')+w.title}));
+    const items=validationWarnings(cert).map(w=>({...w,key:w.scope==='circuit'?'circuit:'+(['zs','irLL','irLE','irVoltage','rcdTime','polarity','rcdButton','afddButton'].includes(w.key)?'tests':'details')+':'+w.index+':'+w.key:w.scope==='field'?'field:'+w.key:undefined,title:(w.scope==='circuit'?w.boardRef+' · Circuit '+w.circuitNo+' · ':'')+w.title}));
     const descriptors=rapidDescriptors(cert), byKey=new Map(descriptors.map(d=>[rapidDescriptorId(d),d]));
     for(const [key,later] of Object.entries(cert.voiceMeta?.later||{})){
       if(!later)continue;
@@ -2930,7 +3017,7 @@
       const raw=rapidGetValue(cert,d),v=String(raw??'').trim();
       if(!v||/^(N\/?A|N\/?V|LIM|not applicable|not tested|not verified)$/i.test(v)||!NUMERIC_INPUT_KEYS.has(d.key))continue;
       // Keep manual units, bounded instrument readings and supply-voltage pairs.
-      if(!/^[<>≤≥]?\s*\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?\s*(?:MΩ|mohm|Ω|ohms?|ms|mA|A|V|Hz|kA|mm²|mm2|kVA)?$/i.test(v))
+      if(!(['zs','maxZs','acZs'].includes(d.key)&&Number.isFinite(zsNumber(v)))&&!/^[<>≤≥]?\s*\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?\s*(?:MΩ|mohm|Ω|ohms?|ms|mA|A|V|Hz|kA|mm²|mm2|kVA)?$/i.test(v))
         items.push({title:d.label+' needs a value check',key:rapidDescriptorId(d),note:d.section+': “'+v+'”. Confirm the reading, units or an explicit limitation; this value was not assessed numerically.'});
     }
     if(cert.type==='eicr'&&f.overallAssessment==='Satisfactory'){
@@ -2938,8 +3025,7 @@
       if(adverse)items.push({title:'Overall assessment conflicts with findings',note:'C1 or C2 requires an UNSATISFACTORY assessment. C3 and FI are advisory under BS 7671:2018+A4:2026.',blocking:true});
     }
     const circuits=cert.type==='minor'?[{row:f,test:f,label:'Minor works'}]:(cert.tables?.circuits||[]).map((row,i)=>({row,test:cert.tables?.tests?.[i]||{},label:(row.boardRef||'DB1')+' · Circuit '+(row.circuitNo||i+1)}));
-    for(const {row,test,label} of circuits){
-      if(String(test.zs||'').trim()&&!String(row.maxZs||'').trim())items.push({title:label+' · Zs comparison needs review',note:'A Zs reading is entered without a configured maximum. Check the protective measure, device data and applicable disconnection time; no numerical pass has been established.'});
+    for(const {test,label} of circuits){
       if((test.irLL||test.irLE)&&!test.irVoltage)items.push({title:label+' · Insulation test voltage missing',note:'Insulation resistance is entered. Record the test voltage or explain the limitation before assessing the result.'});
       if(['eic','minor'].includes(cert.type))for(const key of ['polarity','rcdButton','afddButton'])if(['Fail','No','✕'].includes(String(test[key]||'')))items.push({title:label+' · Failed '+key+' result',note:'Resolve the failed verification result before completing an installation certificate. You can download a draft record.',blocking:true});
     }
@@ -2949,6 +3035,7 @@
   function openReviewItem(key){
     const d=rapidDescriptors(getCurrent()).find(d=>rapidDescriptorId(d)===key);
     closeModal();if(!d){toast('Item has changed. Review its not-applicable status.');return;}
+    editMode='quick';localStorage.setItem(EDIT_MODE_KEY,editMode);
     view.circuitIndex=null;
     if(['circuits','tests'].includes(d.table)){view.circuitIndex=d.row;view.circuitStep=d.table==='tests'?'tests':'details';}
     render();
@@ -3033,19 +3120,22 @@
 
   function rapidSetValue(cert,d,value) {
     if(d.kind==='field'){
+      const previous=cert.fields[d.key];
       cert.fields[d.key]=value;
       if(d.key==='certificateNo') cert.number=String(value||'');
-      if(d.key==='nominalVoltage' && Array.isArray(cert.tables?.circuits)) cert.tables.circuits.forEach((_,i)=>recalculateCircuitZs(cert,i,true));
+      updateZsField(cert,d.key,previous);
       if(d.key==='signatoryMode'||d.key.startsWith('singleSignatory')) syncSingleSignatory(cert);
     } else {
       cert.tables[d.table]=Array.isArray(cert.tables[d.table])?cert.tables[d.table]:[];
       while(cert.tables[d.table].length<=d.row) cert.tables[d.table].push({});
       if(!isRecord(cert.tables[d.table][d.row])) cert.tables[d.table][d.row]={};
+      const previous=cert.tables[d.table][d.row][d.key];
       cert.tables[d.table][d.row][d.key]=value;
       if(d.table==='circuits'){
         syncCircuitRows(cert);
         if(d.key==='circuitNo') cert.tables.tests[d.row].circuitNo=String(value??'');
-        if(['ocpdBs','ocpdType','ocpdRating'].includes(d.key)) recalculateCircuitZs(cert,d.row,true);
+        if(d.key==='maxZs') cert.tables.circuits[d.row].maxZsManual=true;
+        if(ZS_DEVICE_KEYS.includes(d.key) && String(previous??'')!==String(value??'')) recalculateCircuitZs(cert,d.row,true);
       }
     }
     const meta=ensureVoiceMeta(cert);
@@ -3766,12 +3856,7 @@
       cert.fields[key]=e.target.type==='checkbox' ? e.target.checked : e.target.value;
       if(key==='supplyDeviceBs')setSupplyDevice(cert.fields,e.target.value);
       if(key==='certificateNo') cert.number=e.target.value;
-      if(key==='nominalVoltage' && previousValue!==cert.fields[key] && Array.isArray(cert.tables?.circuits)){
-        cert.tables.circuits.forEach((_,i)=>{
-          const row=cert.tables.circuits[i];
-          recalculateCircuitZs(cert,i,true);
-        });
-      }
+      updateZsField(cert,key,previousValue);
       if(key==='signatoryMode'||key.startsWith('singleSignatory')) syncSingleSignatory(cert);
       scheduleAutosave();
     }
@@ -3804,7 +3889,7 @@
       const previousValue=target[col];
       target[col]=e.target.value;
       if(scope==='details'){
-        if(col==='maxZs'){
+        if(col==='maxZs' && String(previousValue??'')!==String(target[col]??'')){
           target.maxZsManual=true;
         }
         if(['ocpdBs','ocpdType','ocpdRating'].includes(col) && previousValue!==target[col]){
@@ -3874,8 +3959,13 @@
     if(old===value)return;
     dest[key]=value;
     if(scope==='field'&&key==='supplyDeviceBs')setSupplyDevice(cert.fields,value);
-    if(scope==='circuit'&&['ocpdBs','ocpdType','ocpdRating'].includes(key))recalculateCircuitZs(cert,i,true);
-    if(scope==='field'&&key==='nominalVoltage')cert.tables.circuits?.forEach((_,j)=>recalculateCircuitZs(cert,j,true));
+    if(scope==='circuit'&&key==='maxZs')dest.maxZsManual=true;
+    if(scope==='circuit'&&ZS_DEVICE_KEYS.includes(key)){
+      recalculateCircuitZs(cert,i,true);
+      const limit=document.querySelector('[data-cv-scope="circuit"][data-cv-index="'+i+'"][data-cv-key="maxZs"]');
+      if(limit)limit.value=dest.maxZs||'';
+    }
+    if(scope==='field')updateZsField(cert,key,old);
     if(scope==='circuit'&&key==='circuitNo'&&cert.tables.tests[i])cert.tables.tests[i].circuitNo=value;
     if(scope==='circuit'&&key==='deviceKind'){
       const proposed={MCB:{ocpdBs:'BS EN 60898-1'},RCBO:{ocpdBs:'BS EN 61009-1',rcdBs:'BS EN 61009-1'},RCD:{rcdBs:'BS EN 61008-1'},RCCB:{rcdBs:'BS EN 61008-1'}};

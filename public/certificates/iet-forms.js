@@ -558,7 +558,9 @@
     labelValue(doc,'Reference method',display(f.referenceMethod,worksheet),x+135,top+12,53,{labelW:26});
     labelValue(doc,'Live csa mm²',display(f.liveCsa,worksheet),x+2,top+19,54,{labelW:22});
     labelValue(doc,'CPC csa mm²',display(f.cpcCsa,worksheet),x+58,top+19,54,{labelW:22});
-    write(doc,'Circuit overcurrent protective device',x+2,top+26,56,{size:6.3,bold:true});
+    labelValue(doc,'Nominal U0 V (Zs check)',display(f.nominalVoltage,worksheet),x+114,top+19,74,{labelW:40,confineLabel:true,edit:{scope:'field',key:'nominalVoltage'}});
+    write(doc,'Circuit overcurrent protective device',x+2,top+26,76,{size:6.3,bold:true});
+    labelValue(doc,'Maximum permitted Zs (Ω) - aid',display(f.maxZs,worksheet),x+82,top+26,106,{labelW:56,confineLabel:true,edit:{scope:'field',key:'maxZs'}});
     labelValue(doc,'BS (EN)',display(f.ocpdBs,worksheet),x+2,top+32,45,{labelW:14});
     labelValue(doc,'Type',display(f.ocpdType,worksheet),x+49,top+32,34,{labelW:10});
     labelValue(doc,'Rating A',display(f.ocpdRating,worksheet),x+85,top+32,35,{labelW:14});
@@ -569,8 +571,8 @@
     labelValue(doc,'Rating A',display(f.rcdRating,worksheet),x+92,top+39,31,{labelW:14});
     labelValue(doc,'IΔn mA',display(f.rcdIdn,worksheet),x+125,top+39,31,{labelW:14});
     labelValue(doc,'Delay ms',display(f.rcdDelay,worksheet),x+158,top+39,30,{labelW:15});
-    labelValue(doc,'AFDD BS (EN) / rating',display((f.afddBs||'')+' '+(f.afddRating||''),worksheet),x+2,top+46,92,{labelW:35});
-    labelValue(doc,'SPD BS (EN) / type',display((f.spdBs||'')+' '+(f.spdType||''),worksheet),x+96,top+46,92,{labelW:31});
+    labelValue(doc,'AFDD BS (EN) / rating',display(((f.afddBs||'')+' '+(f.afddRating||'')).trim(),worksheet),x+2,top+46,92,{labelW:35});
+    labelValue(doc,'SPD BS (EN) / type',display(((f.spdBs||'')+' '+(f.spdType||'')).trim(),worksheet),x+96,top+46,92,{labelW:31});
     y+=59;
 
     top=box(doc,x,y,w,54,'SECTION D: TEST RESULTS FOR THE ALTERED OR EXTENDED CIRCUIT');
@@ -583,7 +585,7 @@
     labelValue(doc,'Live-Live MΩ',display(f.irLL,worksheet),x+55,top+23,51,{labelW:23});
     labelValue(doc,'Live-Earth MΩ',display(f.irLE,worksheet),x+108,top+23,51,{labelW:25});
     labelValue(doc,'Polarity satisfactory',display(f.polarity,worksheet),x+2,top+31,57,{labelW:30});
-    labelValue(doc,'Maximum measured Zs Ω',display(f.zs,worksheet),x+61,top+31,64,{labelW:35});
+    labelValue(doc,'Maximum measured Zs Ω',display(f.zs,worksheet),x+61,top+31,64,{labelW:35,edit:{scope:'field',key:'zs'}});
     // The built-in Helvetica font has no Greek delta. Use PDF Symbol for that glyph.
     const timeLabelX=x+127, timeLabelY=top+31;
     const timePrefix='RCD disconnection time at I';
@@ -601,7 +603,7 @@
     labelValue(doc,'SPD functionality',display(f.spdFunction,worksheet),x+120,top+39,68,{labelW:29});
     y+=55;
 
-    top=box(doc,x,y,w,56,'SECTION E: DECLARATION');
+    top=box(doc,x,y,w,53,'SECTION E: DECLARATION');
     write(doc,'I certify that the work covered by this certificate does not impair the safety of the existing installation and has been designed, constructed, inspected and tested in accordance with BS 7671:2018 amended to '+(worksheet?'........':(f.standardAmendedTo?fmtDate(f.standardAmendedTo):'........'))+' (date), and that to the best of my knowledge and belief it complied at the time of inspection, except as stated in Section A.',x+2,top+7,w-4,{size:6.2,lineHeight:3,maxLines:4});
     labelValue(doc,'Name',display(f.engineerName,worksheet),x+2,top+23,91,{labelW:15});
     labelValue(doc,'For/on behalf of',display(f.forOnBehalfOf,worksheet),x+95,top+23,93,{labelW:28});

@@ -3,7 +3,7 @@
 set -euo pipefail
 pkg=uk.co.sperinservices.certificates.stable.permanent
 adb shell getprop ro.kernel.qemu | tr -d '\r' | grep -qx 1
-adb install certificate-android/dist/first.apk
+adb install "$RUNNER_TEMP/sperin-v223-baseline.apk"
 adb install certificate-android/app/build/outputs/apk/androidTest/permanent/app-permanent-androidTest.apk
 # Warm the first-run Android WebView before instrumentation to reduce emulator
 # FocusEvent ANRs. The installed app and its data are NOT cleared or uninstalled.
@@ -32,6 +32,9 @@ run_test() {
   return 1
 }
 run_test seed
+adb shell am force-stop "$pkg"
+adb install -r certificate-android/dist/first.apk
+run_test check
 adb shell am force-stop "$pkg"
 adb install -r certificate-android/dist/update.apk
 run_test check
