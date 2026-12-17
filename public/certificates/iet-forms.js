@@ -746,6 +746,7 @@
       [field('DB reference no.','dbReference',{fraction:.85}),field('DB location and type','dbLocationType',{fraction:2.15})],
       [field('Circuit no.','circuitNo',{fraction:.55}),field('Circuit description','circuitDescription',{fraction:1.75}),field('Reference method*','referenceMethod',{fraction:.8})],
       [n('Live conductor csa (mm²)','liveCsa',{fraction:1}),n('CPC csa (mm²)','cpcCsa',{fraction:.73}),label('* BS 7671 Appendix 4, Table 4A2.')],
+      [n('Nominal U0 (V) – Zs check','nominalVoltage',{fraction:1}),n('Maximum permitted Zs (Ω) – verification aid','maxZs',{fraction:1.65})],
       [field('OCPD BS (EN)','ocpdBs',{fraction:1.32}),field('OCPD type','ocpdType',{fraction:.72}),n('OCPD rating (A)','ocpdRating',{fraction:.85}),n('Breaking capacity (kA)','breakingCapacity',{fraction:1.05})],
       [field('RCD BS (EN)','rcdBs',{fraction:1.14}),field('RCD type','rcdType',{fraction:.71}),n('Rating (A)','rcdRating',{fraction:.75}),n('RCD IΔn (mA)','rcdIdn',{fraction:.83}),n('Rated delay (ms)','rcdDelay',{fraction:1.03})],
       [field('AFDD BS (EN)','afddBs',{fraction:1.23}),n('AFDD rating (A)','afddRating',{fraction:.98}),field('SPD BS (EN)','spdBs',{fraction:1.3}),field('SPD type','spdType',{fraction:.63})]

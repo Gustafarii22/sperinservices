@@ -206,6 +206,14 @@ public class UpgradePersistenceTest {
 
     private void verifyMinorExportOpenPrint(ActivityScenario<MainActivity> scenario) throws Exception {
         openSavedMinor(scenario);
+        // Use the real mobile editor on the synthetic migrated record. A missing
+        // limit is not a pass, an excessive reading must warn, and neither edit
+        // is permitted to alter the originally retained measured value.
+        waitFor(scenario, "!!document.querySelector('[data-field=maxZs]') && document.querySelector('[data-zs-check=minor]').textContent.includes('No maximum Zs')", "Migrated Minor Works must request a maximum Zs");
+        js(scenario, "(()=>{const el=document.querySelector('[data-field=maxZs]');el.value='0.30';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()");
+        waitFor(scenario, "document.querySelector('[data-zs-check=minor]').textContent.includes('exceeds configured maximum')", "Over-limit Zs did not produce a warning in Android");
+        js(scenario, "(()=>{const el=document.querySelector('[data-field=maxZs]');el.value='1.00';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()");
+        waitFor(scenario, "document.querySelector('[data-zs-check=minor]').textContent.includes('Not above the recorded limit') && document.querySelector('[data-field=zs]').value==='0.43'", "Zs result was changed or valid comparison not displayed");
         click(scenario, "[data-action='pdf']");
         waitFor(scenario, "!!document.querySelector('.pdf-downloaded-modal')", "Minor Works PDF export did not complete");
         var instrumentation = InstrumentationRegistry.getInstrumentation();

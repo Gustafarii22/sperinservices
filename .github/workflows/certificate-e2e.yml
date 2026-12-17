@@ -108,6 +108,14 @@ jobs:
             grep -F "SPECIALIST QA FIELD ${t^^}" "/tmp/sperin-specialist-${t}.txt"
           done
 
+      - name: Verify Zs calculation, warnings, migration, Certificate View and PDF pair
+        run: |
+          node certificate-android/qa/zs-verification.test.mjs
+          node --test tests/certificates-v197-preservation.test.mjs
+          for pdf in certificate-android/qa-output/minor-zs-{blank,example}.pdf; do
+            python3 certificate-android/qa/check-minor-layout.py "$pdf"
+          done
+
       - name: Compact UX, safe circuit entry, conversion and PDF export
         run: |
           node tests/certificates-fast-entry.e2e.mjs

@@ -12,7 +12,7 @@
  const rowsPerPage=12;
  function fieldInput(scope,key,value,field={},row=-1,kind=''){
    const id='cv-'+scope+'-'+row+'-'+key;
-   const label=String(field.label||key),numeric=/^(zs|ze|zdb|ipf|r1|r2|rn|r1r2|r2only|irLL|irLE|irVoltage|rcdTime|rcdIdn|rcdRating|ocpdRating|breakingCapacity|maxZs|circuitNo|points|cpcCsa|liveCsa|mainRcdIdn|nominalVoltage|frequency|poleCount|mainSwitchCurrent)$/i.test(key);
+   const label=String(field.label||key),numeric=/^(zs|acZs|ze|zdb|ipf|r1|r2|rn|r1r2|r2only|irLL|irLE|irVoltage|rcdTime|rcdIdn|rcdRating|ocpdRating|breakingCapacity|maxZs|circuitNo|points|cpcCsa|liveCsa|mainRcdIdn|nominalVoltage|frequency|poleCount|mainSwitchCurrent)$/i.test(key);
    const text=String(value??'');
    const attr=' data-cv-scope="'+E(scope)+'" data-cv-key="'+E(key)+'" data-cv-index="'+row+'"'+(kind?' data-cv-table="'+E(kind)+'"':'');
    let control;
@@ -25,7 +25,7 @@
    }else{
      control='<input id="'+E(id)+'"'+attr+' value="'+E(text)+'" type="'+(field.type==='date'?'date':'text')+'" inputmode="text" autocomplete="off" placeholder="Tap to complete">';
    }
-   return '<label class="cv-field'+(field.span==='full'?' cv-wide':'')+'"><span title="'+E(label)+'">'+E(label)+'</span>'+control+(numeric&&field.type!=='select'&&!Array.isArray(field.options)?'<button class="cv-keyboard-toggle" type="button" data-action="cv-keyboard" aria-label="Toggle numeric and text keyboard">123</button>':'')+(['refMethod','referenceMethod'].includes(key)?'<small>'+E(METHOD[text]||'Check Appendix 4 / Table 4A2')+'</small>':'')+'</label>';
+   return '<label class="cv-field'+(field.span==='full'?' cv-wide':'')+'"><span title="'+E(label)+'">'+E(label)+'</span>'+control+(numeric&&field.type!=='select'&&!Array.isArray(field.options)?'<button class="cv-keyboard-toggle" type="button" data-action="cv-keyboard" aria-label="Toggle numeric and text keyboard">123</button>':'')+(['refMethod','referenceMethod'].includes(key)?'<small>'+E(METHOD[text]||'Check Appendix 4 / Table 4A2')+'</small>':'')+(scope==='field'&&['zs','acZs'].includes(key)?'<small data-zs-check="minor"></small>':'')+'</label>';
  }
  function sectionPage(title,fields,cert,orientation,label){
    fields=fields.filter(f=>!f.showWhen||String(cert.fields?.[f.showWhen.key]||'')===String(f.showWhen.value));

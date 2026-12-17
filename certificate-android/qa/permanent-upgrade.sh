@@ -32,6 +32,13 @@ run_test() {
   return 1
 }
 run_test seed
+# Upgrade through the exact verified v226 baseline before the new release.
+if [[ -f certificate-android/dist/intermediate.apk ]]; then
+  adb shell am force-stop "$pkg"
+  adb install -r certificate-android/dist/intermediate.apk
+  run_test check
+  cp certificate-android/dist/upgrade-check.txt certificate-android/dist/upgrade-intermediate.txt
+fi
 adb shell am force-stop "$pkg"
 adb install -r certificate-android/dist/update.apk
 run_test check
