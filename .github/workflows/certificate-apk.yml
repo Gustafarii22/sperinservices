@@ -38,8 +38,8 @@ jobs:
           const java = fs.readFileSync('certificate-android/app/src/main/java/uk/co/sperinservices/certificates/MainActivity.java', 'utf8');
           const e2e = fs.readFileSync('certificate-android/qa/certificate.e2e.mjs', 'utf8');
           const e2eWorkflow = fs.readFileSync('.github/workflows/certificate-e2e.yml', 'utf8');
-          fail(app.includes("const VERSION = '1.7.17'"), 'Certificate UI version is not v1.7.17');
-          fail(gradle.includes('versionCode 187') && gradle.includes("versionName '1.7.17'"), 'Android version is not v1.7.17 / 187');
+          fail(app.includes("const VERSION = '1.7.18'"), 'Certificate UI version is not v1.7.18');
+          fail(gradle.includes('versionCode 188') && gradle.includes("versionName '1.7.18'"), 'Android version is not v1.7.18 / 188');
           fail(java.includes('certificates-app'), 'Bundled certificate origin route missing');
           fail(java.includes('shouldInterceptRequest'), 'Bundled certificate request interception missing');
           fail(java.includes('WebResourceResponse'), 'Bundled certificate WebResourceResponse missing');
@@ -106,6 +106,7 @@ jobs:
           for pass in forward reverse mixed; do
             CERT_AUDIT_PASS="$pass" node certificate-android/qa/certificate.e2e.mjs
           done
+          node certificate-android/qa/zs-verification.test.mjs
           node certificate-android/qa/workflow.e2e.mjs
           node certificate-android/qa/import-preview.e2e.mjs
           node certificate-android/qa/visual-experience.e2e.mjs
@@ -172,22 +173,22 @@ jobs:
       - name: Prepare APK
         run: |
           mkdir -p certificate-android/dist
-          cp certificate-android/app/build/outputs/apk/release/app-release.apk certificate-android/dist/Sperin-Certificates-v1.7.17.apk
+          cp certificate-android/app/build/outputs/apk/release/app-release.apk certificate-android/dist/Sperin-Certificates-v1.7.18.apk
 
       - name: Inspect final signed APK
         run: |
-          python3 certificate-android/qa/inspect-apk.py certificate-android/dist/Sperin-Certificates-v1.7.17.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs certificate-android/dist/Sperin-Certificates-v1.7.17.apk | tee certificate-android/dist/signing.txt
+          python3 certificate-android/qa/inspect-apk.py certificate-android/dist/Sperin-Certificates-v1.7.18.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs certificate-android/dist/Sperin-Certificates-v1.7.18.apk | tee certificate-android/dist/signing.txt
           grep -i '68d9f4926edc07657183de10039c110329d894d3c6874f5314dfcc7cd16bf573' certificate-android/dist/signing.txt
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging certificate-android/dist/Sperin-Certificates-v1.7.17.apk | tee certificate-android/dist/package.txt
-          grep "name='uk.co.sperinservices.certificates.stable'.*versionCode='187'.*versionName='1.7.17'" certificate-android/dist/package.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging certificate-android/dist/Sperin-Certificates-v1.7.18.apk | tee certificate-android/dist/package.txt
+          grep "name='uk.co.sperinservices.certificates.stable'.*versionCode='188'.*versionName='1.7.18'" certificate-android/dist/package.txt
           grep "application-label:'Sperin Certificates'" certificate-android/dist/package.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Sperin-Certificates-v1.7.17
-          path: certificate-android/dist/Sperin-Certificates-v1.7.17.apk
+          name: Sperin-Certificates-v1.7.18
+          path: certificate-android/dist/Sperin-Certificates-v1.7.18.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -211,7 +212,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Sperin-Certificates-v1.7.17-verification
+          name: Sperin-Certificates-v1.7.18-verification
           path: certificate-android/qa-output/
           if-no-files-found: warn
 
@@ -220,12 +221,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="certificates-v1.7.17"
-          APK="certificate-android/dist/Sperin-Certificates-v1.7.17.apk"
+          TAG="certificates-v1.7.18"
+          APK="certificate-android/dist/Sperin-Certificates-v1.7.18.apk"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
           else
-            gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Sperin Certificates v1.7.17" --notes "v1.7.17 makes the existing Sperin Certificates Android app easier to read with larger field labels and stronger contrast; Consumer units and circuits now collapse like other sections. PDF download shows an on-screen Open PDF button. Print uses the generated white certificate PDF rather than the dark editing screen, with A4 landscape preselected in Android print options; paper output is ink friendly. Existing certificates, circuits, test records, backup/recovery, storage key, signing identity and app package are preserved. APK released after Android upgrade and regression checks pass."
+            gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Sperin Certificates v1.7.18" --notes "v1.7.18 adds maximum permitted Zs to Minor Works app entry, blank worksheets and PDFs. The EIC and EICR Zs checks now flag missing limits and temperature-correction review for supported automatic limits. Existing package, storage and signing identity are preserved. APK released after Android upgrade and regression checks pass."
           fi
 
       - name: Download and verify published artifact
@@ -234,6 +235,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/release-download
-          gh release download certificates-v1.7.17 --pattern '*.apk' --dir /tmp/release-download
-          cmp certificate-android/dist/Sperin-Certificates-v1.7.17.apk /tmp/release-download/Sperin-Certificates-v1.7.17.apk
-          python3 certificate-android/qa/inspect-apk.py /tmp/release-download/Sperin-Certificates-v1.7.17.apk
+          gh release download certificates-v1.7.18 --pattern '*.apk' --dir /tmp/release-download
+          cmp certificate-android/dist/Sperin-Certificates-v1.7.18.apk /tmp/release-download/Sperin-Certificates-v1.7.18.apk
+          python3 certificate-android/qa/inspect-apk.py /tmp/release-download/Sperin-Certificates-v1.7.18.apk

@@ -84,7 +84,7 @@
     doc.setFont('helvetica','normal');doc.setFontSize(5.3);doc.setTextColor(...GREY);doc.text('ELECTRICAL CERTIFICATION',10,12.6);
     doc.setDrawColor(...BLUE);doc.setLineWidth(.25);doc.line(10,14,w-10,14);
     doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...INK);doc.text(String(title||''),10,20);
-    doc.setFont('helvetica','normal');doc.setFontSize(6.5);doc.text((number?'Certificate/Report No.: '+number:'')+(standard?'   ·   '+standard:''),w-10,20,{align:'right'});
+    doc.setFont('helvetica','normal');doc.setFontSize(6.5);doc.text((number?'Certificate/Report No.: '+number:'')+(standard?'   ·   '+standard:''),w-10,title==='MINOR ELECTRICAL INSTALLATION WORKS CERTIFICATE'?23:20,{align:'right'});
     doc.setDrawColor(...LINE);doc.setLineWidth(.16);
     return 24;
   }
@@ -397,16 +397,16 @@
     labelValue(doc,'Installation location/address',display(f.installationAddress,worksheet),x+2,top+13,w-4,{labelW:36,maxLines:2});
     labelValue(doc,'Description of the minor works',display(f.description,worksheet),x+2,top+22,w-4,{labelW:39,maxLines:2});
     labelValue(doc,'Departures from BS 7671',display(f.departures,worksheet),x+2,top+31,w-4,{labelW:31,maxLines:2});
-    labelValue(doc,'Permitted exceptions / risk assessment',display(f.permittedExceptions,worksheet),x+2,top+38,145,{labelW:46,maxLines:2});
-    checkbox(doc,x+w-42,top+38,yes(f.riskAssessmentAttached,'Yes')&&!worksheet,'Risk assessment attached',{fontSize:5.8,labelWidth:37});
-    labelValue(doc,'Comments / defects observed in existing installation',display(f.existingDefects,worksheet),x+2,top+45,w-4,{labelW:55,maxLines:1});
+    labelValue(doc,'Permitted exceptions / risk assessment',display(f.permittedExceptions,worksheet),x+2,top+36,145,{labelW:46,maxLines:2});
+    checkbox(doc,x+w-42,top+36,yes(f.riskAssessmentAttached,'Yes')&&!worksheet,'Risk assessment attached',{fontSize:5.8,labelWidth:37});
+    labelValue(doc,'Comments / defects observed in existing installation',display(f.existingDefects,worksheet),x+2,top+39,w-4,{labelW:65,maxLines:1});
     y+=49;
 
     top=box(doc,x,y,w,39,'SECTION B: PRESENCE AND ADEQUACY OF INSTALLATION EARTHING AND BONDING ARRANGEMENTS');
     labelValue(doc,'System earthing arrangement',display(f.earthingArrangement,worksheet),x+2,top+7,w-4,{labelW:36});
-    labelValue(doc,'Earth fault loop impedance at distribution board Zdb (Ω)',display(f.zdb,worksheet),x+2,top+16,w-4,{labelW:62});
+    labelValue(doc,'Earth fault loop impedance at distribution board Zdb (Ω)',display(f.zdb,worksheet),x+2,top+16,w-4,{labelW:82});
     labelValue(doc,'Adequate main protective conductors',display(f.earthingConductorAdequate,worksheet),x+2,top+25,w-4,{labelW:46});
-    labelValue(doc,'Main protective bonding conductor(s) to',display(f.bondingPresent,worksheet),x+2,top+33,w-4,{labelW:48});
+    labelValue(doc,'Main protective bonding conductor(s) to',display(f.bondingPresent,worksheet),x+2,top+30,w-4,{labelW:48});
     y+=40;
 
     top=box(doc,x,y,w,58,'SECTION C: CIRCUIT DETAILS');
@@ -417,23 +417,25 @@
     labelValue(doc,'Reference method',display(f.referenceMethod,worksheet),x+135,top+14,53,{labelW:26});
     labelValue(doc,'Live csa mm²',display(f.liveCsa,worksheet),x+2,top+22,54,{labelW:22});
     labelValue(doc,'CPC csa mm²',display(f.cpcCsa,worksheet),x+58,top+22,54,{labelW:22});
-    write(doc,'Circuit overcurrent protective device',x+2,top+31,56,{size:6.3,bold:true});
-    labelValue(doc,'BS (EN)',display(f.ocpdBs,worksheet),x+2,top+37,45,{labelW:14});
-    labelValue(doc,'Type',display(f.ocpdType,worksheet),x+49,top+37,34,{labelW:10});
-    labelValue(doc,'Rating A',display(f.ocpdRating,worksheet),x+85,top+37,35,{labelW:14});
-    labelValue(doc,'Breaking kA',display(f.breakingCapacity,worksheet),x+122,top+37,43,{labelW:19});
-    write(doc,'RCD',x+2,top+45,12,{size:6.2,bold:true});
-    labelValue(doc,'BS (EN)',display(f.rcdBs,worksheet),x+15,top+45,42,{labelW:14});
-    labelValue(doc,'Type',display(f.rcdType,worksheet),x+59,top+45,31,{labelW:10});
-    labelValue(doc,'Rating A',display(f.rcdRating,worksheet),x+92,top+45,31,{labelW:14});
-    labelValue(doc,'IΔn mA',display(f.rcdIdn,worksheet),x+125,top+45,31,{labelW:14});
-    labelValue(doc,'Delay ms',display(f.rcdDelay,worksheet),x+158,top+45,30,{labelW:15});
-    labelValue(doc,'AFDD BS (EN) / rating',display((f.afddBs||'')+' '+(f.afddRating||''),worksheet),x+2,top+53,92,{labelW:35});
-    labelValue(doc,'SPD BS (EN) / type',display((f.spdBs||'')+' '+(f.spdType||''),worksheet),x+96,top+53,92,{labelW:31});
+    labelValue(doc,'Nominal U0 V (Zs check)',display(f.nominalVoltage,worksheet),x+114,top+22,74,{labelW:40});
+    write(doc,'Circuit overcurrent protective device',x+2,top+30,76,{size:6.3,bold:true});
+    labelValue(doc,'Maximum permitted Zs (Ohms) - aid',display(f.maxZs,worksheet),x+82,top+30,106,{labelW:55});
+    labelValue(doc,'BS (EN)',display(f.ocpdBs,worksheet),x+2,top+36,45,{labelW:14});
+    labelValue(doc,'Type',display(f.ocpdType,worksheet),x+49,top+36,34,{labelW:10});
+    labelValue(doc,'Rating A',display(f.ocpdRating,worksheet),x+85,top+36,35,{labelW:14});
+    labelValue(doc,'Breaking kA',display(f.breakingCapacity,worksheet),x+122,top+36,43,{labelW:19});
+    write(doc,'RCD',x+2,top+43,12,{size:6.2,bold:true});
+    labelValue(doc,'BS (EN)',display(f.rcdBs,worksheet),x+15,top+43,42,{labelW:14});
+    labelValue(doc,'Type',display(f.rcdType,worksheet),x+59,top+43,31,{labelW:10});
+    labelValue(doc,'Rating A',display(f.rcdRating,worksheet),x+92,top+43,31,{labelW:14});
+    labelValue(doc,'IΔn mA',display(f.rcdIdn,worksheet),x+125,top+43,31,{labelW:14});
+    labelValue(doc,'Delay ms',display(f.rcdDelay,worksheet),x+158,top+43,30,{labelW:15});
+    labelValue(doc,'AFDD BS (EN) / rating',display(((f.afddBs||'')+' '+(f.afddRating||'')).trim(),worksheet),x+2,top+49,92,{labelW:35});
+    labelValue(doc,'SPD BS (EN) / type',display(((f.spdBs||'')+' '+(f.spdType||'')).trim(),worksheet),x+96,top+49,92,{labelW:31});
     y+=59;
 
     top=box(doc,x,y,w,54,'SECTION D: TEST RESULTS FOR THE ALTERED OR EXTENDED CIRCUIT');
-    labelValue(doc,'Protective conductor continuity (R1 + R2) Ω',display(f.r1r2,worksheet),x+2,top+7,91,{labelW:53});
+    labelValue(doc,'Protective conductor continuity (R1 + R2) Ω',display(f.r1r2,worksheet),x+2,top+7,91,{labelW:57});
     labelValue(doc,'or R2 Ω',display(f.r2,worksheet),x+95,top+7,43,{labelW:16});
     labelValue(doc,'Ring r1-r1 Ω',display(f.ringR1,worksheet),x+2,top+15,48,{labelW:23});
     labelValue(doc,'rn-rn Ω',display(f.ringRn,worksheet),x+52,top+15,43,{labelW:16});
@@ -449,14 +451,14 @@
     labelValue(doc,'SPD functionality',display(f.spdFunction,worksheet),x+120,top+39,68,{labelW:29});
     y+=55;
 
-    top=box(doc,x,y,w,56,'SECTION E: DECLARATION');
+    top=box(doc,x,y,w,53,'SECTION E: DECLARATION');
     write(doc,'I certify that the work covered by this certificate does not impair the safety of the existing installation and that the work has been designed, constructed, inspected and tested in accordance with BS 7671 except as recorded in Section A.',x+2,top+7,w-4,{size:6.2,lineHeight:3,maxLines:4});
     labelValue(doc,'Name',display(f.engineerName,worksheet),x+2,top+23,91,{labelW:15});
     labelValue(doc,'For/on behalf of',display(f.forOnBehalfOf,worksheet),x+95,top+23,93,{labelW:28});
     labelValue(doc,'Address',display(f.address,worksheet),x+2,top+32,91,{labelW:18,maxLines:2});
     labelValue(doc,'Position',display(f.position,worksheet),x+95,top+32,93,{labelW:18});
-    labelValue(doc,'Signature',display(f.signature,worksheet),x+2,top+45,91,{labelW:18});
-    labelValue(doc,'Date',worksheet?'':fmtDate(f.declarationDate),x+95,top+45,93,{labelW:12});
+    labelValue(doc,'Signature',display(f.signature,worksheet),x+2,top+43,91,{labelW:18});
+    labelValue(doc,'Date',worksheet?'':fmtDate(f.declarationDate),x+95,top+43,93,{labelW:12});
   }
 
   function renderEicr(doc,cert,schema,opts){
